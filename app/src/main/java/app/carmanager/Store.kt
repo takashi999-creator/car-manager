@@ -76,6 +76,10 @@ object Store {
 
     fun updateSettings(s: Settings) = save(data.copy(settings = s))
 
+    fun selectCar(id: String) {
+        if (data.settings.selectedCarId != id) updateSettings(data.settings.copy(selectedCarId = id))
+    }
+
     // APIキーはバックアップに含めない
     fun exportJson(): String = data.copy(settings = data.settings.copy(apiKey = "")).toJson().toString(2)
 

@@ -142,11 +142,13 @@ data class Settings(
     val apiKey: String = "",
     val aiModel: String = "claude-sonnet-5-5",
     val notifyDays: List<Int> = listOf(30, 7, 1, 0),
+    val selectedCarId: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .putOpt("licenseExpiry", licenseExpiry).put("licenseColor", licenseColor)
         .put("apiKey", apiKey).put("aiModel", aiModel)
         .put("notifyDays", JSONArray(notifyDays))
+        .putOpt("selectedCarId", selectedCarId)
 
     companion object {
         fun from(o: JSONObject?): Settings {
@@ -159,6 +161,7 @@ data class Settings(
                 apiKey = o.optString("apiKey"),
                 aiModel = o.optString("aiModel").ifBlank { "claude-sonnet-5-5" },
                 notifyDays = if (days.isEmpty()) listOf(30, 7, 1, 0) else days,
+                selectedCarId = o.optStringOrNull("selectedCarId"),
             )
         }
     }

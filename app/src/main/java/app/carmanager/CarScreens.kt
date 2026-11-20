@@ -20,6 +20,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -117,52 +124,80 @@ fun HomeScreen(nav: Navigator) {
     val ctx = LocalContext.current
     val current = data.cars.filter { it.isCurrent }
     val past = data.cars.count { !it.isCurrent }
-    val reminders = computeReminders(data).filter {
-        val d = it.daysLeft(); val k = it.kmLeft
-        (d != null && d <= 60) || (k != null && k <= 1000)
+    val selId = data.settings.selectedCarId?.takeIf { id -> current.any { it.id == id } } ?: current.firstOrNull()?.id
+    val all = computeReminders(data)
+    val license = all.filter { it.carId == null && (it.daysLeft() ?: Int.MAX_VALUE) <= 60 }
+    fun addCar() {
+        if (data.cars.size >= MAX_CARS) Toast.makeText(ctx, "登録できるのは${MAX_CARS}台までです", Toast.LENGTH_LONG).show()
+        else nav.go(Nav.CarEdit(null))
     }
     Screen(
         "クルマ手帳",
-        actions = { IconButton(onClick = { nav.go(Nav.Settings) }) { Icon(Icons.Default.Settings, "設定") } },
+        actions = {
+            IconButton(onClick = { addCar() }) { Icon(Icons.Default.Add, "車を追加") }
+            IconButton(onClick = { nav.go(Nav.Settings) }) { Icon(Icons.Default.Settings, "設定") }
+        },
         fab = {
-            ExtendedFloatingActionButton(
-                onClick = {
-                    if (data.cars.size >= MAX_CARS) Toast.makeText(ctx, "登録できるのは${MAX_CARS}台までです", Toast.LENGTH_LONG).show()
-                    else nav.go(Nav.CarEdit(null))
-                },
-                icon = { Icon(Icons.Default.Add, null) },
-                text = { Text("車を追加") },
+            if (selId != null) ExtendedFloatingActionButton(
+                onClick = { nav.go(Nav.RecEdit(selId, Category.FUEL, null)) },
+                icon = { Icon(Icons.Default.LocalGasStation, null) },
+                text = { Text("給油を記録") },
             )
         },
     ) { pad ->
-        LazyColumn(Modifier.padding(pad).padding(horizontal = 12.dp)) {
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.NotificationsActive, null, tint = Brand)
-                    Spacer(Modifier.width(4.dp))
-                    SectionTitle("お知らせ")
+        Column(Modifier.padding(pad)) {
+            if (current.size >= 2 && selId != null) CarTabs(current, selId, all) { Store.selectCar(it) }
+            LazyColumn(Modifier.padding(horizontal = 12.dp)) {
+                if (license.isNotEmpty()) {
+                    item { Spacer(Modifier.height(8.dp)) }
+                    items(license, key = { it.key }) { r -> ReminderRow(r) { nav.go(Nav.Settings) } }
                 }
-                if (reminders.isEmpty()) Text("近い期限はありません。各記録で「次回の目安」を入れると、ここと通知でお知らせします。", style = MaterialTheme.typography.bodySmall)
-            }
-            items(reminders, key = { it.key }) { r ->
-                ReminderRow(r) { if (r.carId != null) nav.go(Nav.CarDetail(r.carId)) else nav.go(Nav.Settings) }
-            }
-            item { SectionTitle("いまの車") }
-            if (current.isEmpty()) item {
-                InfoCard {
-                    Text("まだ車が登録されていません。")
-                    Text("右下の「車を追加」から登録してください。", style = MaterialTheme.typography.bodySmall)
+                if (selId == null) {
+                    item {
+                        Spacer(Modifier.height(12.dp))
+                        InfoCard {
+                            Text("まだ車が登録されていません。", fontWeight = FontWeight.Bold)
+                            Text("車を登録すると、オイル交換・車検・保険などの記録とお知らせが使えます。2台以上登録すると、上のタブで切り替えられます。", style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.height(8.dp))
+                            Button(onClick = { addCar() }) { Text("車を追加") }
+                        }
+                    }
+                } else {
+                    carDashboard(nav, data, selId)
                 }
-            }
-            items(current, key = { it.id }) { car -> CarCard(car, data) { nav.go(Nav.CarDetail(car.id)) } }
-            item {
-                OutlinedButton(onClick = { nav.go(Nav.Memories) }, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                    Icon(Icons.Default.Favorite, null, tint = Color(0xFFD81B60)); Spacer(Modifier.width(6.dp))
-                    Text("思い出の車（${past}台）")
+                item {
+                    OutlinedButton(onClick = { nav.go(Nav.Memories) }, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                        Icon(Icons.Default.Favorite, null, tint = Color(0xFFD81B60)); Spacer(Modifier.width(6.dp))
+                        Text("思い出の車（${past}台）")
+                    }
+                    Spacer(Modifier.height(80.dp))
                 }
-                Spacer(Modifier.height(80.dp))
             }
         }
+    }
+}
+
+/** いま乗っている車を切り替えるタブ。期限が近いものがあれば数字を出す。 */
+@Composable
+fun CarTabs(cars: List<Car>, selId: String, reminders: List<Reminder>, onSelect: (String) -> Unit) {
+    val idx = cars.indexOfFirst { it.id == selId }.coerceAtLeast(0)
+    val tabs = @Composable {
+        cars.forEach { car ->
+            val n = reminders.count { r ->
+                val d = r.daysLeft(); val k = r.kmLeft
+                r.carId == car.id && ((d != null && d <= 30) || (k != null && k <= 1000))
+            }
+            Tab(selected = car.id == selId, onClick = { onSelect(car.id) }, text = {
+                BadgedBox(badge = { if (n > 0) Badge { Text("$n") } }) {
+                    Text(car.displayName(), maxLines = 1, modifier = Modifier.padding(end = if (n > 0) 8.dp else 0.dp))
+                }
+            })
+        }
+    }
+    if (cars.size <= 3) {
+        TabRow(selectedTabIndex = idx, containerColor = Brand.copy(alpha = 0.92f), contentColor = Color.White) { tabs() }
+    } else {
+        ScrollableTabRow(selectedTabIndex = idx, containerColor = Brand.copy(alpha = 0.92f), contentColor = Color.White, edgePadding = 8.dp) { tabs() }
     }
 }
 
@@ -288,7 +323,8 @@ fun CarEditScreen(nav: Navigator, carId: String?) {
                 val saved = c.copy(startOdometer = parseIntLoose(odoText))
                 Store.upsertCar(saved)
                 if (orig.photo != null && orig.photo != saved.photo) Media.deletePath(ctx, orig.photo)
-                if (carId == null) nav.replace(Nav.CarDetail(saved.id)) else nav.back()
+                if (carId == null && saved.isCurrent) Store.selectCar(saved.id)
+                nav.back()
             }, modifier = Modifier.fillMaxWidth()) { Text("保存") }
             if (carId != null) {
                 TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) { Text("この車を削除", color = Warn) }
@@ -318,59 +354,65 @@ fun CarDetailScreen(nav: Navigator, carId: String) {
     val data = Store.data
     val car = data.car(carId)
     if (car == null) { LaunchedEffect(Unit) { nav.back() }; return }
+    Screen(car.displayName(), onBack = { nav.back() }) { pad ->
+        LazyColumn(Modifier.padding(pad).padding(horizontal = 12.dp)) {
+            carDashboard(nav, data, carId)
+            item { Spacer(Modifier.height(40.dp)) }
+        }
+    }
+}
+
+/** 車1台分のまとめ（ホームと車の画面で共通）。 */
+fun LazyListScope.carDashboard(nav: Navigator, data: AppData, carId: String) {
+    val car = data.car(carId) ?: return
     val odo = data.latestOdometer(carId)
     val reminders = computeReminders(data).filter { it.carId == carId }
-    Screen(
-        car.displayName(), onBack = { nav.back() },
-        actions = { IconButton(onClick = { nav.go(Nav.CarEdit(carId)) }) { Icon(Icons.Default.Edit, "編集") } },
-    ) { pad ->
-        LazyColumn(Modifier.padding(pad).padding(horizontal = 12.dp)) {
-            item {
-                Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CarPhoto(car.photo, 96)
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(listOf(car.maker, car.model, car.year).filter { it.isNotBlank() }.joinToString(" "))
-                        if (car.plate.isNotBlank()) Text(car.plate)
-                        Text("走行距離 ${odo?.let { fmtNum(it) + " km" } ?: "未記録"}", fontWeight = FontWeight.Bold)
-                        averageEconomy(data.recordsOf(carId, Category.FUEL))?.let { Text("平均燃費 %.1f km/L".format(it), color = Ok) }
-                        if (!car.isCurrent) Text("思い出の車", color = Color(0xFFD81B60))
-                    }
+    item(key = "head-$carId") {
+        Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            CarPhoto(car.photo, 96)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(car.displayName(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                val sub = listOf(car.maker, car.model, car.year).filter { it.isNotBlank() }.joinToString(" ")
+                if (sub.isNotBlank() && sub != car.displayName()) Text(sub)
+                if (car.plate.isNotBlank()) Text(car.plate)
+                Text("走行距離 ${odo?.let { fmtNum(it) + " km" } ?: "未記録"}", fontWeight = FontWeight.Bold)
+                averageEconomy(data.recordsOf(carId, Category.FUEL))?.let { Text("平均燃費 %.1f km/L".format(it), color = Ok) }
+                if (!car.isCurrent) Text("思い出の車", color = Color(0xFFD81B60))
+            }
+            IconButton(onClick = { nav.go(Nav.CarEdit(carId)) }) { Icon(Icons.Default.Edit, "車の情報を編集", tint = Brand) }
+        }
+    }
+    if (reminders.isNotEmpty()) {
+        item(key = "nexttitle-$carId") { SectionTitle("次の予定") }
+        items(reminders, key = { it.key }) { r -> ReminderRow(r) { r.category?.let { nav.go(Nav.RecList(carId, it)) } } }
+    }
+    item(key = "rectitle-$carId") { SectionTitle("記録") }
+    items(TILE_ORDER, key = { "tile-$carId-${it.name}" }) { cat ->
+        val recs = data.recordsOf(carId, cat)
+        val last = recs.firstOrNull()
+        Card(Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable { nav.go(Nav.RecList(carId, cat)) }) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(categoryIcon(cat), null, tint = Brand)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(cat.label, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (last == null) "記録なし" else "最新 ${fmtDate(last.date)}${if (last.place.isNotBlank()) "　" + last.place else ""}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
+                Text("${recs.size}件", style = MaterialTheme.typography.labelLarge)
             }
-            if (reminders.isNotEmpty()) {
-                item { SectionTitle("次の予定") }
-                items(reminders, key = { it.key }) { r -> ReminderRow(r) { r.category?.let { nav.go(Nav.RecList(carId, it)) } } }
-            }
-            item { SectionTitle("記録") }
-            items(TILE_ORDER) { cat ->
-                val recs = data.recordsOf(carId, cat)
-                val last = recs.firstOrNull()
-                Card(Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable { nav.go(Nav.RecList(carId, cat)) }) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(categoryIcon(cat), null, tint = Brand)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(cat.label, fontWeight = FontWeight.Bold)
-                            Text(
-                                if (last == null) "記録なし" else "最新 ${fmtDate(last.date)}${if (last.place.isNotBlank()) "　" + last.place else ""}",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        Text("${recs.size}件", style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-            }
-            item {
-                val total = data.records.filter { it.carId == carId && it.category != Category.FUEL && it.category != Category.RESERVATION }.sumOf { it.cost ?: 0 }
-                val fuel = data.recordsOf(carId, Category.FUEL).sumOf { it.cost ?: 0 }
-                InfoCard {
-                    Text("費用の合計", fontWeight = FontWeight.Bold)
-                    Text("整備・修理・保険など ${fmtYen(total)}")
-                    Text("ガソリン代 ${fmtYen(fuel)}")
-                }
-                Spacer(Modifier.height(40.dp))
-            }
+        }
+    }
+    item(key = "cost-$carId") {
+        val total = data.records.filter { it.carId == carId && it.category != Category.FUEL && it.category != Category.RESERVATION }.sumOf { it.cost ?: 0 }
+        val fuel = data.recordsOf(carId, Category.FUEL).sumOf { it.cost ?: 0 }
+        InfoCard {
+            Text("費用の合計", fontWeight = FontWeight.Bold)
+            Text("整備・修理・保険など ${fmtYen(total)}")
+            Text("ガソリン代 ${fmtYen(fuel)}")
         }
     }
 }

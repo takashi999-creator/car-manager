@@ -91,7 +91,8 @@ object Media {
         val i = if (uris.isEmpty()) {
             Intent(Intent.ACTION_SEND).setType("text/plain")
         } else {
-            Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris).also {
+            val allImages = attachments.all { it.type == MediaType.PHOTO } && extraFiles.all { it.name.endsWith(".png") || it.name.endsWith(".jpg") }
+            Intent(Intent.ACTION_SEND_MULTIPLE).setType(if (allImages) "image/*" else "*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris).also {
                 val clip = ClipData.newRawUri("", uris[0])
                 uris.drop(1).forEach { u -> clip.addItem(ClipData.Item(u)) }
                 it.clipData = clip

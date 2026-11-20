@@ -57,7 +57,7 @@ object AccidentGuide {
 object ClaudeApi {
     private const val URL_MESSAGES = "https://api.anthropic.com/v1/messages"
 
-    private const val SYSTEM = """あなたは日本の交通事故に詳しいアシスタントです。
+    const val SYSTEM = """あなたは日本の交通事故に詳しいアシスタントです。
 ユーザーは事故の当事者で、混乱しているかもしれません。やさしい日本語で、次の順に簡潔に答えてください。
 1. 今すぐやるべきこと（安全・救護・警察・保険会社）
 2. 状況の整理（図や写真から読み取れる位置関係・進行方向・信号などを文章で）

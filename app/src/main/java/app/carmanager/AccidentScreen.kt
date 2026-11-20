@@ -1,5 +1,8 @@
 package app.carmanager
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -159,47 +162,55 @@ fun AccidentScreen(nav: Navigator, carId: String, recId: String?) {
             }
 
             SectionTitle("AIに相談")
-            Text("入力内容・現場の図・写真（最大3枚）をAIに送り、やるべきこと・状況の整理・弁護士が必要かを確認します。", style = MaterialTheme.typography.bodySmall)
-            Button(
-                enabled = !aiBusy,
-                onClick = {
-                    val key = Store.data.settings.apiKey
-                    if (key.isBlank()) {
-                        Toast.makeText(ctx, "設定画面でClaude APIキーを入力してください", Toast.LENGTH_LONG).show()
-                        nav.go(Nav.Settings)
-                        return@Button
-                    }
-                    val rec = build()
-                    aiBusy = true
-                    scope.launch {
-                        try {
-                            val images = withContext(Dispatchers.IO) {
-                                val list = mutableListOf<Bitmap>()
-                                if (diagram.items.isNotEmpty()) list.add(renderDiagram(diagram, 900))
-                                rec.attachments.filter { it.type == MediaType.PHOTO }.take(3).forEach { a ->
-                                    Media.decodeSampled(Media.file(ctx, a.path), 1280)?.let { list.add(it) }
-                                }
-                                list
-                            }
-                            val ans = ClaudeApi.askAccident(key, Store.data.settings.aiModel, situationText(rec, diagram), images)
-                            r = r.copy(extras = r.extras + ("aiAnswer" to ans) + ("aiAt" to System.currentTimeMillis().toString()))
-                        } catch (e: Exception) {
-                            Toast.makeText(ctx, e.message ?: "エラーが発生しました", Toast.LENGTH_LONG).show()
-                        } finally {
-                            aiBusy = false
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (aiBusy) { CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp); Text("  考え中…") }
-                else { Icon(Icons.Default.Star, null); Text(" AIに聞く") }
+            Text("相談文・現場の図・写真（最大3枚）を、Claude・ChatGPT・Gemini などのAIアプリに送って相談します。APIキーや追加の料金はいりません（無料プランでも使えます）。", style = MaterialTheme.typography.bodySmall)
+            Button(onClick = {
+                val rec = build()
+                Store.upsertRec(rec)
+                val text = aiPromptText(rec, diagram)
+                try {
+                    (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                        .setPrimaryClip(ClipData.newPlainText("事故の相談", text))
+                } catch (_: Exception) {}
+                val photos = rec.attachments.filter { it.type == MediaType.PHOTO }.take(3)
+                val extra = if (diagram.items.isNotEmpty()) listOf(Media.saveBitmapForShare(ctx, renderDiagram(diagram), "accident_diagram.png")) else emptyList()
+                Toast.makeText(ctx, "相談文をコピーしました。AIアプリに文章が入っていなければ、入力欄に貼り付けてください", Toast.LENGTH_LONG).show()
+                Media.share(ctx, "事故の相談", text, photos, extra)
+            }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Star, null); Text(" AIアプリで相談する")
             }
-            val ans = r.x("aiAnswer")
-            if (ans.isNotBlank()) {
-                InfoCard {
-                    Text("AIの回答" + (r.x("aiAt").toLongOrNull()?.let { "（${fmtDateTime(it)}）" } ?: ""), fontWeight = FontWeight.Bold)
-                    SelectionContainer { Text(ans, style = MaterialTheme.typography.bodyMedium) }
+            Text("①送り先にAIアプリ（Claudeなど）を選ぶ → ②送信 → ③回答をコピーして下の欄に貼り付けると、この記録に残ります。", style = MaterialTheme.typography.bodySmall)
+            Field("AIの回答（貼り付けて保存）", r.x("aiAnswer"), { set("aiAnswer", it) }, singleLine = false)
+
+            if (Store.data.settings.apiKey.isNotBlank()) {
+                OutlinedButton(
+                    enabled = !aiBusy,
+                    onClick = {
+                        val key = Store.data.settings.apiKey
+                        val rec = build()
+                        aiBusy = true
+                        scope.launch {
+                            try {
+                                val images = withContext(Dispatchers.IO) {
+                                    val list = mutableListOf<Bitmap>()
+                                    if (diagram.items.isNotEmpty()) list.add(renderDiagram(diagram, 900))
+                                    rec.attachments.filter { it.type == MediaType.PHOTO }.take(3).forEach { a ->
+                                        Media.decodeSampled(Media.file(ctx, a.path), 1280)?.let { list.add(it) }
+                                    }
+                                    list
+                                }
+                                val ans = ClaudeApi.askAccident(key, Store.data.settings.aiModel, situationText(rec, diagram), images)
+                                r = r.copy(extras = r.extras + ("aiAnswer" to ans))
+                            } catch (e: Exception) {
+                                Toast.makeText(ctx, e.message ?: "エラーが発生しました", Toast.LENGTH_LONG).show()
+                            } finally {
+                                aiBusy = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (aiBusy) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Text("  考え中…") }
+                    else Text("APIキーで直接聞く（回答は上の欄に入ります）")
                 }
             }
             Text("※ここでの案内は一般的な情報で、法的な助言ではありません。", style = MaterialTheme.typography.labelSmall)
@@ -251,8 +262,10 @@ private fun baseText(r: Rec): String {
 
 fun situationText(r: Rec, d: Diagram): String =
     "交通事故にあいました。以下の状況です。\n\n" + baseText(r) +
-        (if (d.items.isNotEmpty()) "\n" + d.describe() + "\n（1枚目の画像が現場の図です。青=自分の車、赤=相手の車、矢印=進行方向）\n" else "") +
+        (if (d.items.isNotEmpty()) "\n" + d.describe() + "\n（道路の図の画像が現場の図です。青=自分の車、赤=相手の車、点線の矢印=進行方向）\n" else "") +
         "\nどうしたらよいか教えてください。"
+
+fun aiPromptText(r: Rec, d: Diagram): String = ClaudeApi.SYSTEM + "\n\n---\n\n" + situationText(r, d)
 
 fun reportText(r: Rec, d: Diagram): String =
     "【交通事故の記録】\n" + baseText(r) + (if (r.memo.isNotBlank()) "メモ：${r.memo}\n" else "") +

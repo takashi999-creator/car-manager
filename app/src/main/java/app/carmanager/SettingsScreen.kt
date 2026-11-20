@@ -79,8 +79,8 @@ fun SettingsScreen(nav: Navigator) {
                 Scheduler.runNow(ctx)
             }) { Text("通知をテスト") }
 
-            SectionTitle("AI（事故の相談）")
-            Text("事故記録の「AIに聞く」で使います。Anthropic のコンソール（console.anthropic.com）で発行した Claude API キーを入れてください。利用料はAPIの料金がかかります。キーはこのスマホの中だけに保存され、バックアップには含まれません。", style = MaterialTheme.typography.bodySmall)
+            SectionTitle("（任意）APIキーで直接AIに聞く")
+            Text("ふだんは不要です。事故の相談は「AIアプリで相談する」でClaudeアプリなどに送れます。アプリ内で直接回答を受け取りたい場合だけ、Claude Console で発行した API キーを入れてください（API の利用料は有料プランとは別にかかります）。キーはこのスマホの中だけに保存され、バックアップには含まれません。", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(
                 value = key, onValueChange = { key = it }, label = { Text("Claude APIキー") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
