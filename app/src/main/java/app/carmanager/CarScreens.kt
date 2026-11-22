@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
@@ -134,6 +135,7 @@ fun HomeScreen(nav: Navigator) {
     Screen(
         "クルマ手帳",
         actions = {
+            IconButton(onClick = { PcShare.share(ctx) }) { Icon(Icons.Default.Computer, "PCへ共有") }
             IconButton(onClick = { addCar() }) { Icon(Icons.Default.Add, "車を追加") }
             IconButton(onClick = { nav.go(Nav.Settings) }) { Icon(Icons.Default.Settings, "設定") }
         },

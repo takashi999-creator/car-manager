@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>クルマ手帳 PC版</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%231F4E79'/><path d='M18 62l4-13q2-6 8-6h40q6 0 8 6l4 13q4 1 4 5v7H14v-7q0-4 4-5z' fill='white'/><circle cx='30' cy='74' r='7' fill='%23FFC107'/><circle cx='70' cy='74' r='7' fill='%23FFC107'/></svg>">
+<style>
+  :root {
+    --brand: #1F4E79; --brand-soft: #e8eff6; --ink: #1d2733; --sub: #5d6b7a; --line: #dfe5ec;
+    --bg: #f4f6f9; --card: #fff; --warn: #c62828; --soon: #e65100; --ok: #2e7d32;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif; color: var(--ink); background: var(--bg); line-height: 1.6; }
+  header { background: var(--brand); color: #fff; padding: 12px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; position: sticky; top: 0; z-index: 10; }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: .05em; }
+  header .meta { font-size: 13px; opacity: .85; }
+  header .spacer { flex: 1; }
+  button, .btn { font: inherit; font-size: 14px; border: 1px solid var(--line); background: #fff; color: var(--brand); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+  header button { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.35); }
+  header button:hover { background: rgba(255,255,255,.22); }
+  button.primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px 24px 60px; }
+  .banner { padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; font-size: 14px; }
+  .banner.stale { background: #fff4e5; border: 1px solid #ffcc80; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  h2 { font-size: 17px; margin: 0 0 10px; color: var(--brand); }
+  h3 { font-size: 15px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+  .muted { color: var(--sub); font-size: 13px; }
+  /* 取り込み画面 */
+  #drop { border: 2px dashed #9fb3c8; border-radius: 16px; padding: 48px 24px; text-align: center; background: #fff; }
+  #drop.over { background: var(--brand-soft); border-color: var(--brand); }
+  #drop ol { text-align: left; display: inline-block; margin: 16px 0; }
+  /* アラート */
+  .alerts { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+  .alert { display: flex; gap: 12px; align-items: center; border-radius: 10px; padding: 10px 12px; border: 1px solid var(--line); background: #fff; }
+  .alert .bar { width: 6px; align-self: stretch; border-radius: 3px; }
+  .alert .body { flex: 1; min-width: 0; }
+  .alert .t { font-weight: 700; }
+  .alert .d { font-size: 12px; color: var(--sub); }
+  .alert .badge { font-weight: 700; white-space: nowrap; font-size: 14px; }
+  .lv-over { background: #fdecea; } .lv-over .bar { background: var(--warn); } .lv-over .badge { color: var(--warn); }
+  .lv-soon { background: #fff3e0; } .lv-soon .bar { background: var(--soon); } .lv-soon .badge { color: var(--soon); }
+  .lv-ok .bar { background: var(--ok); } .lv-ok .badge { color: var(--ok); }
+  .counts { display: flex; gap: 8px; margin-bottom: 10px; font-size: 13px; }
+  .pill { padding: 2px 10px; border-radius: 999px; font-weight: 700; }
+  .pill.over { background: #fdecea; color: var(--warn); } .pill.soon { background: #fff3e0; color: var(--soon); }
+  /* タブ */
+  .tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--line); margin: 8px 0 16px; flex-wrap: wrap; }
+  .tab { border: none; background: none; padding: 10px 16px; font-size: 15px; color: var(--sub); border-bottom: 3px solid transparent; margin-bottom: -2px; border-radius: 0; }
+  .tab.on { color: var(--brand); border-bottom-color: var(--brand); font-weight: 700; }
+  .tab .n { background: var(--warn); color: #fff; border-radius: 999px; font-size: 11px; padding: 0 6px; margin-left: 4px; }
+  /* 車 */
+  .carhead { display: flex; gap: 18px; align-items: center; }
+  .photo { width: 120px; height: 90px; border-radius: 10px; background: var(--brand-soft); object-fit: cover; flex: none; display: flex; align-items: center; justify-content: center; font-size: 40px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; flex: 1; }
+  .stat { background: var(--bg); border-radius: 8px; padding: 8px 12px; }
+  .stat .k { font-size: 12px; color: var(--sub); } .stat .v { font-size: 18px; font-weight: 700; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(520px, 1fr)); gap: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--sub); font-weight: 600; background: #fafbfc; white-space: nowrap; }
+  td.num { text-align: right; white-space: nowrap; }
+  .empty { color: var(--sub); font-size: 13px; padding: 4px 0; }
+  .tag { display: inline-block; font-size: 11px; background: var(--brand-soft); color: var(--brand); border-radius: 4px; padding: 0 6px; margin: 0 2px 2px 0; }
+  .acc { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; display: grid; grid-template-columns: 300px 1fr; gap: 16px; }
+  .acc canvas { width: 300px; height: 300px; border: 1px solid var(--line); border-radius: 8px; }
+  .kv { display: grid; grid-template-columns: 140px 1fr; gap: 2px 10px; font-size: 13px; }
+  .kv div:nth-child(odd) { color: var(--sub); }
+  .ai { white-space: pre-wrap; background: var(--bg); border-radius: 8px; padding: 10px; font-size: 13px; margin-top: 8px; }
+  .mem { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+  svg.chart { width: 100%; height: auto; display: block; }
+  footer { text-align: center; color: var(--sub); font-size: 12px; padding: 20px; }
+  @media print {
+    header button, #controls, .noprint { display: none !important; }
+    header { position: static; }
+    body { background: #fff; }
+    .card { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>🚗 クルマ手帳 PC版</h1>
+  <span class="meta" id="meta"></span>
+  <span class="spacer"></span>
+  <span id="controls">
+    <button id="btnOpen">ファイルを読み込む</button>
+    <button id="btnNotify">PC通知をオンにする</button>
+    <button id="btnPrint">印刷</button>
+    <button id="btnClear" title="このPCに保存したデータを消します">データを消す</button>
+  </span>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+</header>
+<main id="app"></main>
+<footer>データはこのPCのブラウザの中だけに保存され、どこにも送信されません。</footer>
+
+<script>
+"use strict";
+const DAY = 86400000;
+const CAT = {
+  OIL: "エンジンオイル", CVT: "CVT・ATフルード", AIR_FILTER: "エアクリーナー", AC_FILTER: "エアコンフィルター",
+  WIPER: "ワイパー", INSPECTION: "車検・点検", INSURANCE: "自動車保険", RESERVATION: "修理予約",
+  REPAIR: "修理", BREAKDOWN: "故障", ACCIDENT: "事故", FUEL: "給油・燃費",
+};
+const ICON = { OIL: "🛢", CVT: "⚙", AIR_FILTER: "🌬", AC_FILTER: "❄", WIPER: "🌧", INSPECTION: "📋", INSURANCE: "🛡",
+  RESERVATION: "📅", REPAIR: "🔧", BREAKDOWN: "⚠", ACCIDENT: "🚨", FUEL: "⛽" };
+const MAINT = ["OIL", "CVT", "AIR_FILTER", "AC_FILTER", "WIPER", "INSPECTION", "INSURANCE"];
+const ORDER = ["INSPECTION", "INSURANCE", "OIL", "CVT", "AIR_FILTER", "AC_FILTER", "WIPER", "RESERVATION", "REPAIR", "BREAKDOWN", "FUEL", "ACCIDENT"];
+// 種類ごとの追加項目（キー: 表示名）。true/false の項目は表示名だけ出す。
+const FIELDS = {
+  OIL: { element: "エレメント交換", oilType: "オイル", amount: "量(L)" },
+  CVT: { fluidKind: "種類", method: "方法", fluidType: "銘柄", strainer: "ストレーナー交換" },
+  AIR_FILTER: { part: "品番" },
+  AC_FILTER: { type: "タイプ", part: "品番" },
+  WIPER: { position: "場所", kind: "交換", part: "品番" },
+  INSPECTION: { kind: "種類", items: "内容" },
+  INSURANCE: { policyNo: "証券番号", phone: "事故受付", lawyerRider: "弁護士特約", vehicle: "車両保険", plan: "補償" },
+  RESERVATION: { content: "内容", phone: "電話", done: "完了" },
+  REPAIR: { content: "内容", warranty: "保証" },
+  BREAKDOWN: { symptom: "症状", when: "いつ", freq: "頻度", lamp: "警告灯", status: "状態" },
+  FUEL: { liters: "給油量(L)", unitPrice: "単価", fuelType: "油種" },
+};
+const PLACE = { INSURANCE: "保険会社", FUEL: "スタンド", INSPECTION: "お店", RESERVATION: "お店", REPAIR: "お店", BREAKDOWN: "発生場所" };
+const NEXT = { INSURANCE: "満期日", INSPECTION: "次回期限" };
+
+let DATA = null;
+let tab = null;
+
+// ---------- 小道具 ----------
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pad = (n) => String(n).padStart(2, "0");
+const fDate = (t) => { if (t == null) return ""; const d = new Date(t); return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`; };
+const fDT = (t) => { const d = new Date(t); return `${fDate(t)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const fMonth = (t) => { const d = new Date(t); return `${d.getFullYear()}年${d.getMonth() + 1}月`; };
+const fNum = (n) => n == null ? "" : Number(n).toLocaleString("ja-JP");
+const fYen = (n) => n == null ? "" : "¥" + fNum(n);
+const sod = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const daysBetween = (a, b) => Math.round((sod(b) - sod(a)) / DAY);
+const x = (r, k) => (r.extras && r.extras[k]) || "";
+const flag = (r, k) => x(r, k) === "true";
+const carName = (c) => c.name || [c.maker, c.model].filter(Boolean).join(" ") || "名前のない車";
+
+function recordsOf(carId, cat) {
+  return DATA.records.filter((r) => r.carId === carId && r.category === cat).sort((a, b) => b.date - a.date);
+}
+function latestOdo(carId) {
+  const car = DATA.cars.find((c) => c.id === carId);
+  const vals = DATA.records.filter((r) => r.carId === carId && r.odometer != null).map((r) => r.odometer);
+  if (car && car.startOdometer != null) vals.push(car.startOdometer);
+  return vals.length ? Math.max(...vals) : null;
+}
+
+// ---------- 期限（スマホのアプリと同じ考え方） ----------
+function reminders() {
+  const out = [];
+  const now = Date.now();
+  for (const car of DATA.cars.filter((c) => c.isCurrent !== false)) {
+    const odo = latestOdo(car.id);
+    for (const cat of MAINT) {
+      const last = recordsOf(car.id, cat)[0];
+      if (!last) continue;
+      const kmLeft = last.nextOdometer != null && odo != null ? last.nextOdometer - odo : null;
+      if (last.nextDate == null && kmLeft == null) continue;
+      const title = cat === "INSPECTION" ? `次回の${x(last, "kind") || "車検・点検"}` : cat === "INSURANCE" ? "自動車保険の満期" : `${CAT[cat]}の交換`;
+      const where = cat === "INSURANCE" ? (last.place || "保険会社未登録") : (last.place ? "前回: " + last.place : "");
+      out.push({
+        key: cat + ":" + last.id, carId: car.id, car: carName(car), title, cat,
+        detail: [last.nextDate != null ? "期限 " + fDate(last.nextDate) : null, last.nextOdometer != null ? `目安 ${fNum(last.nextOdometer)}km` : null, where || null].filter(Boolean).join("／"),
+        due: last.nextDate, kmLeft,
+      });
+    }
+    recordsOf(car.id, "RESERVATION").filter((r) => !flag(r, "done") && r.date > now - DAY).forEach((r) => out.push({
+      key: "RES:" + r.id, carId: car.id, car: carName(car), title: "修理予約", cat: "RESERVATION",
+      detail: [fDT(r.date), r.place, x(r, "content")].filter(Boolean).join("　"), due: r.date, kmLeft: null,
+    }));
+  }
+  const s = DATA.settings || {};
+  if (s.licenseExpiry) out.push({ key: "LICENSE:" + s.licenseExpiry, carId: null, car: "", title: "運転免許の更新", cat: null,
+    detail: `有効期限 ${fDate(s.licenseExpiry)}（更新は誕生日の前後1か月）`, due: s.licenseExpiry, kmLeft: null });
+  for (const r of out) {
+    r.days = r.due != null ? daysBetween(now, r.due) : null;
+    const d = r.days, k = r.kmLeft;
+    r.level = (d != null && d < 0) || (k != null && k <= 0) ? "over" : (d != null && d <= 30) || (k != null && k <= 1000) ? "soon" : "ok";
+    r.urg = Math.min(d ?? 1e9, k != null ? Math.floor(k / 50) : 1e9);
+  }
+  return out.sort((a, b) => a.urg - b.urg);
+}
+function badge(r) {
+  const p = [];
+  if (r.days != null) p.push(r.days < 0 ? `${-r.days}日超過` : r.days === 0 ? "今日" : `あと${r.days}日`);
+  if (r.kmLeft != null) p.push(r.kmLeft <= 0 ? `${fNum(-r.kmLeft)}km超過` : `あと${fNum(r.kmLeft)}km`);
+  return p.join("・");
+}
+
+// ---------- 燃費（満タン法） ----------
+function economy(fuels) {
+  const s = fuels.filter((f) => f.odometer != null).sort((a, b) => a.odometer - b.odometer);
+  const pts = []; let lastFull = null, liters = 0, totalD = 0, totalL = 0;
+  for (const f of s) {
+    const l = parseFloat(x(f, "liters")) || 0;
+    const full = x(f, "full") !== "false";
+    if (lastFull == null) { if (full) lastFull = f.odometer; continue; }
+    liters += l;
+    if (full) {
+      const d = f.odometer - lastFull;
+      if (d > 0 && liters > 0) { pts.push({ id: f.id, date: f.date, v: d / liters }); totalD += d; totalL += liters; }
+      lastFull = f.odometer; liters = 0;
+    }
+  }
+  return { pts, avg: totalL > 0 ? totalD / totalL : null };
+}
+function chart(pts) {
+  if (pts.length < 2) return '<div class="empty">満タン給油を3回以上記録すると推移グラフが出ます。</div>';
+  const p = pts.slice(-30), W = 1000, H = 200, L = 40, B = 24;
+  const vs = p.map((q) => q.v), mx = Math.max(...vs), mn = Math.min(...vs), rg = Math.max(mx - mn, 0.2);
+  const X = (i) => L + (W - L - 10) * i / (p.length - 1), Y = (v) => 10 + (H - B - 10) * (1 - (v - mn) / rg);
+  const path = p.map((q, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(q.v).toFixed(1)}`).join("");
+  const ticks = [mn, (mn + mx) / 2, mx].map((v) => `<text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#5d6b7a">${v.toFixed(1)}</text><line x1="${L}" x2="${W - 10}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eef1f4"/>`).join("");
+  const dots = p.map((q, i) => `<circle cx="${X(i)}" cy="${Y(q.v)}" r="3.5" fill="#2e7d32"><title>${fDate(q.date)} ${q.v.toFixed(1)} km/L</title></circle>`).join("");
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}">${ticks}<path d="${path}" fill="none" stroke="#2e7d32" stroke-width="2"/>${dots}
+    <text x="${L}" y="${H - 6}" font-size="11" fill="#5d6b7a">${fDate(p[0].date)}</text><text x="${W - 10}" y="${H - 6}" font-size="11" fill="#5d6b7a" text-anchor="end">${fDate(p[p.length - 1].date)}</text></svg>`;
+}
+
+// ---------- 事故の現場図（スマホと同じ描き方） ----------
+function drawDiagram(cv, json) {
+  let d; try { d = JSON.parse(json || "{}"); } catch { d = {}; }
+  const items = d.items || [], tpl = d.template || "CROSS";
+  const dpr = window.devicePixelRatio || 1, size = 300;
+  cv.width = size * dpr; cv.height = size * dpr;
+  const c = cv.getContext("2d"); c.scale(dpr, dpr);
+  const s = size, w = size, h = size, cx = w / 2, cy = h / 2, rw = s * 0.3;
+  c.fillStyle = "#E3EBD7"; c.fillRect(0, 0, w, h);
+  c.fillStyle = "#7A7F85";
+  const dash = (x1, y1, x2, y2) => { c.save(); c.strokeStyle = "#fff"; c.lineWidth = s * .008; c.setLineDash([s * .03, s * .025]); c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); c.restore(); };
+  const cwV = (x0, y) => { c.fillStyle = "#fff"; for (let xx = x0 - rw / 2 + s * .01; xx < x0 + rw / 2 - s * .01; xx += s * .04) c.fillRect(xx, y, s * .02, s * .05); c.fillStyle = "#7A7F85"; };
+  const cwH = (xx, y0) => { c.fillStyle = "#fff"; for (let y = y0 - rw / 2 + s * .01; y < y0 + rw / 2 - s * .01; y += s * .04) c.fillRect(xx, y, s * .05, s * .02); c.fillStyle = "#7A7F85"; };
+  if (tpl === "CROSS") {
+    c.fillRect(cx - rw / 2, 0, rw, h); c.fillRect(0, cy - rw / 2, w, rw);
+    dash(cx, 0, cx, cy - rw / 2 - s * .07); dash(cx, cy + rw / 2 + s * .07, cx, h); dash(0, cy, cx - rw / 2 - s * .07, cy); dash(cx + rw / 2 + s * .07, cy, w, cy);
+    cwV(cx, cy - rw / 2 - s * .065); cwV(cx, cy + rw / 2 + s * .015); cwH(cx - rw / 2 - s * .065, cy); cwH(cx + rw / 2 + s * .015, cy);
+  } else if (tpl === "TEE") {
+    c.fillRect(0, cy - rw / 2, w, rw); c.fillRect(cx - rw / 2, cy, rw, h - cy);
+    dash(0, cy, cx - rw / 2 - s * .07, cy); dash(cx + rw / 2 + s * .07, cy, w, cy); dash(cx, cy + rw / 2 + s * .07, cx, h); cwV(cx, cy + rw / 2 + s * .015);
+  } else if (tpl === "STRAIGHT") {
+    c.fillRect(cx - rw * .75, 0, rw * 1.5, h); dash(cx, 0, cx, h);
+  } else {
+    c.fillRect(w * .05, h * .05, w * .9, h * .9);
+    c.strokeStyle = "#fff"; c.lineWidth = s * .006; c.beginPath();
+    for (let xx = w * .08; xx < w * .92; xx += s * .11) { c.moveTo(xx, h * .07); c.lineTo(xx, h * .27); c.moveTo(xx, h * .73); c.lineTo(xx, h * .93); }
+    c.moveTo(w * .08, h * .27); c.lineTo(w * .92, h * .27); c.moveTo(w * .08, h * .73); c.lineTo(w * .92, h * .73); c.stroke();
+  }
+  c.fillStyle = "#333"; c.font = `bold ${s * .04}px sans-serif`; c.textAlign = "center"; c.fillText("↑北", w - s * .07, s * .06);
+  const COL = { ME: "#1E63C6", OTHER: "#D32F2F", THIRD: "#555555", BIKE: "#2E7D32" };
+  const SHORT = { ME: "自", OTHER: "相", THIRD: "他", BIKE: "二" };
+  for (const it of items) {
+    const X = it.x * w, Y = it.y * h, rot = (it.r || 0) * Math.PI / 180;
+    if (COL[it.t]) {
+      const bw = it.t === "BIKE" ? s * .035 : s * .065, bl = it.t === "BIKE" ? s * .08 : s * .12;
+      c.save(); c.translate(X, Y); c.rotate(rot);
+      c.strokeStyle = COL[it.t]; c.lineWidth = s * .008; c.setLineDash([s * .02, s * .012]);
+      c.beginPath(); c.moveTo(0, -bl / 2); c.lineTo(0, -bl / 2 - s * .1); c.stroke(); c.setLineDash([]);
+      c.fillStyle = COL[it.t]; c.beginPath(); c.moveTo(0, -bl / 2 - s * .13); c.lineTo(-s * .025, -bl / 2 - s * .09); c.lineTo(s * .025, -bl / 2 - s * .09); c.fill();
+      c.beginPath(); c.roundRect ? c.roundRect(-bw / 2, -bl / 2, bw, bl, s * .015) : c.rect(-bw / 2, -bl / 2, bw, bl); c.fill();
+      c.fillStyle = "rgba(255,255,255,.8)"; c.fillRect(-bw / 2 + s * .008, -bl / 2 + s * .015, bw - s * .016, s * .015);
+      c.restore();
+      c.fillStyle = "#fff"; c.font = `bold ${s * .04}px sans-serif`; c.fillText(SHORT[it.t], X, Y + s * .015);
+    } else if (it.t === "PED") {
+      c.fillStyle = "#6A1B9A"; c.beginPath(); c.arc(X, Y - s * .025, s * .015, 0, 7); c.fill(); c.fillRect(X - s * .012, Y - s * .01, s * .024, s * .04);
+    } else if (it.t === "SIGNAL") {
+      c.fillStyle = "#222"; c.fillRect(X - s * .06, Y - s * .022, s * .12, s * .044);
+      ["#00C853", "#FFD600", "#D50000"].forEach((col, k) => { c.fillStyle = k === (it.v || 0) ? col : "#555"; c.beginPath(); c.arc(X - s * .038 + k * s * .038, Y, s * .015, 0, 7); c.fill(); });
+    } else if (it.t === "STOP") {
+      const r = s * .04; c.fillStyle = "#D50000"; c.beginPath(); c.moveTo(X, Y + r); c.lineTo(X - r, Y - r * .8); c.lineTo(X + r, Y - r * .8); c.fill();
+      c.fillStyle = "#fff"; c.font = `bold ${s * .028}px sans-serif`; c.fillText("止まれ", X, Y - r * .1);
+    } else if (it.t === "IMPACT") {
+      c.fillStyle = "#FF6D00"; c.beginPath();
+      for (let k = 0; k < 16; k++) { const r = k % 2 ? s * .022 : s * .05, a = Math.PI * k / 8; const px = X + r * Math.sin(a), py = Y - r * Math.cos(a); k ? c.lineTo(px, py) : c.moveTo(px, py); }
+      c.fill();
+    }
+  }
+}
+
+// ---------- 画面 ----------
+function render() {
+  const app = $("#app");
+  if (!DATA) {
+    $("#meta").textContent = "";
+    document.title = "クルマ手帳 PC版";
+    app.innerHTML = `
+      <div id="drop">
+        <h2 style="font-size:20px">スマホの記録を読み込んでください</h2>
+        <ol>
+          <li>スマホの「クルマ手帳」で、ホーム右上の 🖥 ボタン（または 設定 →「PCへ共有」）を押す</li>
+          <li>Googleドライブ・メール・LINE などでPCへ送る</li>
+          <li>届いた <b>kuruma-techo_日付.json</b> をここにドラッグ＆ドロップ（またはボタンで選ぶ）</li>
+        </ol>
+        <div><button class="primary" onclick="document.getElementById('file').click()">ファイルを選ぶ</button></div>
+        <p class="muted">一度読み込むと、このPCのブラウザに保存され、次からは開くだけで表示されます。</p>
+      </div>`;
+    bindDrop($("#drop"));
+    return;
+  }
+  const rems = reminders();
+  const urgent = rems.filter((r) => r.level !== "ok");
+  const over = rems.filter((r) => r.level === "over").length, soon = rems.filter((r) => r.level === "soon").length;
+  document.title = (urgent.length ? `(${urgent.length}) ` : "") + "クルマ手帳 PC版";
+  $("#meta").textContent = DATA.exportedAt ? `スマホのデータ：${fDT(DATA.exportedAt)} 時点` : "";
+  const current = DATA.cars.filter((c) => c.isCurrent !== false);
+  const past = DATA.cars.filter((c) => c.isCurrent === false);
+  if (!tab || (tab !== "MEM" && !current.some((c) => c.id === tab))) tab = current[0]?.id || (past.length ? "MEM" : null);
+
+  let html = "";
+  const age = DATA.exportedAt ? daysBetween(DATA.exportedAt, Date.now()) : null;
+  if (age != null && age >= 30) html += `<div class="banner stale">このデータは${age}日前のものです。スマホで記録を追加している場合は、もう一度「PCへ共有」で送ってください。</div>`;
+
+  html += `<div class="card"><h2>🔔 お知らせ</h2>
+    <div class="counts">${over ? `<span class="pill over">期限切れ ${over}件</span>` : ""}${soon ? `<span class="pill soon">30日以内 ${soon}件</span>` : ""}${!over && !soon ? '<span class="muted">急ぎの期限はありません</span>' : ""}</div>
+    ${rems.length ? `<div class="alerts">${rems.map((r) => `
+      <div class="alert lv-${r.level}" ${r.carId ? `data-car="${r.carId}" style="cursor:pointer"` : ""}>
+        <div class="bar"></div>
+        <div class="body"><div class="t">${r.car ? esc(r.car) + "：" : ""}${esc(r.title)}</div><div class="d">${esc(r.detail)}</div></div>
+        <div class="badge">${badge(r)}</div>
+      </div>`).join("")}</div>` : '<div class="empty">スマホで「次回の目安日」を入れると、ここに表示されます。</div>'}
+  </div>`;
+
+  html += `<div class="tabs">${current.map((c) => {
+    const n = urgent.filter((r) => r.carId === c.id).length;
+    return `<button class="tab ${tab === c.id ? "on" : ""}" data-tab="${c.id}">${esc(carName(c))}${n ? `<span class="n">${n}</span>` : ""}</button>`;
+  }).join("")}<button class="tab ${tab === "MEM" ? "on" : ""}" data-tab="MEM">💝 思い出の車（${past.length}台）</button></div>`;
+
+  if (tab === "MEM") html += memories(past);
+  else if (tab) html += carView(DATA.cars.find((c) => c.id === tab));
+  else html += '<div class="card empty">車が登録されていません。</div>';
+
+  app.innerHTML = html;
+  app.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { tab = b.dataset.tab; render(); });
+  app.querySelectorAll(".alert[data-car]").forEach((b) => b.onclick = () => { tab = b.dataset.car; render(); document.querySelector(".tabs").scrollIntoView({ behavior: "smooth" }); });
+  app.querySelectorAll("canvas[data-diagram]").forEach((cv) => drawDiagram(cv, DATA.records.find((r) => r.id === cv.dataset.diagram)?.extras?.diagram));
+}
+
+function photoTag(car) {
+  const p = DATA.carPhotos && DATA.carPhotos[car.id];
+  return p ? `<img class="photo" src="${p}" alt="">` : `<div class="photo">🚗</div>`;
+}
+
+function carView(car) {
+  const id = car.id, odo = latestOdo(id);
+  const fuels = recordsOf(id, "FUEL");
+  const eco = economy(fuels);
+  const maintCost = DATA.records.filter((r) => r.carId === id && !["FUEL", "RESERVATION"].includes(r.category)).reduce((a, r) => a + (r.cost || 0), 0);
+  const fuelCost = fuels.reduce((a, r) => a + (r.cost || 0), 0);
+  const thisYear = new Date().getFullYear();
+  const yearCost = DATA.records.filter((r) => r.carId === id && r.category !== "RESERVATION" && new Date(r.date).getFullYear() === thisYear).reduce((a, r) => a + (r.cost || 0), 0);
+  let h = `<div class="card"><div class="carhead">${photoTag(car)}
+    <div style="flex:1"><h2 style="margin:0">${esc(carName(car))}</h2>
+      <div class="muted">${esc([car.maker, car.model, car.year, car.color, car.plate].filter(Boolean).join("　"))}</div>
+      <div class="stats" style="margin-top:8px">
+        <div class="stat"><div class="k">走行距離</div><div class="v">${odo != null ? fNum(odo) + " km" : "—"}</div></div>
+        <div class="stat"><div class="k">平均燃費</div><div class="v" style="color:var(--ok)">${eco.avg ? eco.avg.toFixed(1) + " km/L" : "—"}</div></div>
+        <div class="stat"><div class="k">${thisYear}年の費用</div><div class="v">${fYen(yearCost)}</div></div>
+        <div class="stat"><div class="k">整備・保険など合計</div><div class="v">${fYen(maintCost)}</div></div>
+        <div class="stat"><div class="k">ガソリン代合計</div><div class="v">${fYen(fuelCost)}</div></div>
+      </div></div></div></div>`;
+  const cats = ORDER.filter((c) => c !== "ACCIDENT" && c !== "FUEL");
+  const withRecs = cats.filter((c) => recordsOf(id, c).length);
+  const empty = cats.filter((c) => !recordsOf(id, c).length);
+  h += `<div class="grid2">${withRecs.map((c) => section(id, c)).join("")}</div>`;
+  if (empty.length) h += `<div class="muted" style="margin:-4px 0 16px">記録なし：${empty.map((c) => ICON[c] + " " + CAT[c]).join("　")}</div>`;
+  h += `<div class="card"><h3>${ICON.FUEL} ${CAT.FUEL}</h3>${chart(eco.pts)}${fuelTable(fuels, eco)}</div>`;
+  h += accidents(id);
+  return h;
+}
+
+function details(r) {
+  const f = FIELDS[r.category] || {};
+  const out = [];
+  for (const [k, label] of Object.entries(f)) {
+    const v = x(r, k);
+    if (!v || v === "false") continue;
+    out.push(v === "true" ? `<span class="tag">${esc(label)}</span>` : `${esc(label)}：${esc(v)}`);
+  }
+  if (r.memo) out.push(`<span class="muted">${esc(r.memo)}</span>`);
+  if (r.attachments && r.attachments.length) out.push(`<span class="muted">（写真等 ${r.attachments.length}件はスマホに保存）</span>`);
+  return out.join("<br>");
+}
+
+function section(carId, cat) {
+  const recs = recordsOf(carId, cat);
+  const hasNext = MAINT.includes(cat);
+  const timeFmt = cat === "RESERVATION" ? fDT : fDate;
+  let h = `<div class="card"><h3>${ICON[cat]} ${CAT[cat]} <span class="muted">${recs.length}件</span></h3>`;
+  if (!recs.length) return h + `<div class="empty">記録なし</div></div>`;
+  h += `<table><tr><th>日付</th><th>走行距離</th><th>${PLACE[cat] || "お店"}</th><th>内容</th><th>費用</th>${hasNext ? `<th>${NEXT[cat] || "次回目安"}</th>` : ""}</tr>`;
+  for (const r of recs.slice(0, 15)) {
+    h += `<tr><td>${timeFmt(r.date)}</td><td class="num">${r.odometer != null ? fNum(r.odometer) + "km" : ""}</td><td>${esc(r.place)}</td><td>${details(r)}</td><td class="num">${fYen(r.cost)}</td>
+      ${hasNext ? `<td>${[r.nextDate != null ? fDate(r.nextDate) : "", r.nextOdometer != null ? fNum(r.nextOdometer) + "km" : ""].filter(Boolean).join("<br>")}</td>` : ""}</tr>`;
+  }
+  h += `</table>${recs.length > 15 ? `<div class="muted">ほか ${recs.length - 15}件</div>` : ""}</div>`;
+  return h;
+}
+
+function fuelTable(fuels, eco) {
+  if (!fuels.length) return '<div class="empty">記録なし</div>';
+  const map = Object.fromEntries(eco.pts.map((p) => [p.id, p.v]));
+  let h = `<table><tr><th>日付</th><th>走行距離</th><th>スタンド</th><th>給油量</th><th>単価</th><th>金額</th><th>燃費</th></tr>`;
+  for (const r of fuels.slice(0, 20)) {
+    h += `<tr><td>${fDate(r.date)}</td><td class="num">${r.odometer != null ? fNum(r.odometer) + "km" : ""}</td><td>${esc(r.place)}</td>
+      <td class="num">${x(r, "liters") ? esc(x(r, "liters")) + " L" : ""}${x(r, "full") === "false" ? ' <span class="tag">継ぎ足し</span>' : ""}</td>
+      <td class="num">${x(r, "unitPrice") ? esc(x(r, "unitPrice")) + "円" : ""}</td><td class="num">${fYen(r.cost)}</td>
+      <td class="num" style="color:var(--ok);font-weight:700">${map[r.id] ? map[r.id].toFixed(1) + " km/L" : ""}</td></tr>`;
+  }
+  return h + `</table>${fuels.length > 20 ? `<div class="muted">ほか ${fuels.length - 20}件</div>` : ""}`;
+}
+
+const ACC = [["weather", "天気・路面"], ["injury", "けが人"], ["police", "警察"], ["policeInfo", "警察の情報"], ["dashcam", "ドラレコ"], ["lawyerRider", "弁護士費用特約"],
+  ["otherName", "相手の名前"], ["otherPhone", "相手の電話"], ["otherPlate", "相手の車"], ["otherInsurer", "相手の保険"], ["witness", "目撃者"], ["description", "事故の様子"]];
+
+function accidents(carId) {
+  const recs = recordsOf(carId, "ACCIDENT");
+  let h = `<div class="card"><h3>${ICON.ACCIDENT} ${CAT.ACCIDENT} <span class="muted">${recs.length}件</span></h3>`;
+  if (!recs.length) return h + `<div class="empty">記録なし</div></div>`;
+  for (const r of recs) {
+    const flags = [["zeroFault", "もらい事故（過失なし）"], ["dispute", "言い分が食い違い"], ["otherUninsured", "相手が任意保険なし"], ["hitAndRun", "ひき逃げ・当て逃げ"]]
+      .filter(([k]) => flag(r, k)).map(([, l]) => `<span class="tag">${l}</span>`).join("");
+    const hasDiagram = (() => { try { return (JSON.parse(x(r, "diagram") || "{}").items || []).length > 0; } catch { return false; } })();
+    h += `<div class="acc">
+      <div>${hasDiagram ? `<canvas data-diagram="${r.id}"></canvas><div class="muted">青=自分の車　赤=相手の車　点線の矢印=進行方向</div>` : '<div class="empty">現場の図なし</div>'}</div>
+      <div><div style="font-weight:700">${fDT(r.date)}　${esc(r.place)}</div>
+        ${x(r, "summary") ? `<div>${esc(x(r, "summary"))}</div>` : ""}<div style="margin:4px 0">${flags}</div>
+        <div class="kv">${ACC.filter(([k]) => x(r, k)).map(([k, l]) => `<div>${l}</div><div>${esc(x(r, k))}</div>`).join("")}
+          ${r.cost != null ? `<div>費用</div><div>${fYen(r.cost)}</div>` : ""}${r.memo ? `<div>メモ</div><div>${esc(r.memo)}</div>` : ""}</div>
+        ${x(r, "aiAnswer") ? `<div style="margin-top:8px;font-weight:700">AIの回答</div><div class="ai">${esc(x(r, "aiAnswer"))}</div>` : ""}
+        ${r.attachments && r.attachments.length ? `<div class="muted">写真・動画 ${r.attachments.length}件はスマホに保存されています</div>` : ""}
+      </div></div>`;
+  }
+  return h + `</div>`;
+}
+
+function memories(past) {
+  if (!past.length) return '<div class="card empty">まだ思い出の車はありません。スマホで車の「いま乗っている車」をオフにすると、ここに移ります。</div>';
+  const list = past.slice().sort((a, b) => (b.releaseDate || b.purchaseDate || 0) - (a.releaseDate || a.purchaseDate || 0));
+  return `<div class="mem">${list.map((car) => {
+    const recs = DATA.records.filter((r) => r.carId === car.id);
+    const odo = latestOdo(car.id);
+    const driven = odo != null && car.startOdometer != null ? odo - car.startOdometer : null;
+    const period = [car.purchaseDate && fMonth(car.purchaseDate), car.releaseDate && fMonth(car.releaseDate)].filter(Boolean).join(" 〜 ");
+    return `<div class="card"><div class="carhead">${photoTag(car)}<div>
+      <h3 style="margin:0">${esc(carName(car))}</h3>
+      <div class="muted">${esc([car.maker, car.model, car.year, car.color].filter(Boolean).join(" "))}</div>
+      ${period ? `<div>乗っていた期間：${period}</div>` : ""}
+      ${driven > 0 ? `<div>一緒に走った距離：${fNum(driven)} km</div>` : ""}
+      <div class="muted">記録 ${recs.length}件　整備費 ${fYen(recs.filter((r) => r.category !== "FUEL").reduce((a, r) => a + (r.cost || 0), 0))}</div>
+    </div></div>${car.memo ? `<div style="margin-top:10px;white-space:pre-wrap">${esc(car.memo)}</div>` : ""}</div>`;
+  }).join("")}</div>`;
+}
+
+// ---------- 読み込み・保存 ----------
+function load(text) {
+  let d;
+  try { d = JSON.parse(text); } catch { alert("ファイルを読めませんでした。クルマ手帳から共有した .json ファイルを選んでください。"); return; }
+  if (!d || !Array.isArray(d.cars) || !Array.isArray(d.records)) { alert("クルマ手帳のデータではないようです。"); return; }
+  if (DATA && DATA.exportedAt && d.exportedAt && d.exportedAt < DATA.exportedAt &&
+      !confirm(`読み込むファイル（${fDT(d.exportedAt)}）は、表示中のデータ（${fDT(DATA.exportedAt)}）より古いです。読み込みますか？`)) return;
+  DATA = d; tab = null;
+  try { localStorage.setItem("kt-data", text); } catch { /* 容量オーバー等は表示だけ */ }
+  render();
+  checkNotify(true);
+}
+function bindDrop(el) {
+  el.addEventListener("dragover", (e) => { e.preventDefault(); el.classList.add("over"); });
+  el.addEventListener("dragleave", () => el.classList.remove("over"));
+  el.addEventListener("drop", (e) => { e.preventDefault(); el.classList.remove("over"); readFile(e.dataTransfer.files[0]); });
+}
+function readFile(f) { if (!f) return; const fr = new FileReader(); fr.onload = () => load(fr.result); fr.readAsText(f, "utf-8"); }
+// ページのどこにドロップしても読み込めるように
+document.addEventListener("dragover", (e) => e.preventDefault());
+document.addEventListener("drop", (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]); });
+$("#file").onchange = (e) => { readFile(e.target.files[0]); e.target.value = ""; };
+$("#btnOpen").onclick = () => $("#file").click();
+$("#btnPrint").onclick = () => window.print();
+$("#btnClear").onclick = () => {
+  if (!confirm("このPCに保存したクルマ手帳のデータを消しますか？（スマホのデータは消えません）")) return;
+  try { localStorage.removeItem("kt-data"); localStorage.removeItem("kt-notified"); } catch {}
+  DATA = null; render();
+};
+
+// ---------- PC通知 ----------
+function updateNotifyBtn() {
+  const b = $("#btnNotify");
+  if (!("Notification" in window)) { b.style.display = "none"; return; }
+  b.textContent = Notification.permission === "granted" ? "PC通知：オン" : Notification.permission === "denied" ? "PC通知：ブロック中" : "PC通知をオンにする";
+}
+$("#btnNotify").onclick = async () => {
+  if (!("Notification" in window)) return;
+  if (Notification.permission === "denied") { alert("ブラウザの設定で、このページの通知が「ブロック」になっています。アドレスバー左の鍵マークから「通知」を許可してください。"); return; }
+  const p = await Notification.requestPermission();
+  updateNotifyBtn();
+  if (p === "granted") { new Notification("クルマ手帳", { body: "通知がオンになりました。このページを開いている間、期限が近いものをお知らせします。" }); checkNotify(true); }
+};
+// 期限切れ・7日以内・残り500km以下を、1件につき1日1回まで通知
+function checkNotify() {
+  if (!DATA || !("Notification" in window) || Notification.permission !== "granted") return;
+  let sent = {}; try { sent = JSON.parse(localStorage.getItem("kt-notified") || "{}"); } catch {}
+  const today = fDate(Date.now());
+  for (const r of reminders()) {
+    const hit = (r.days != null && r.days <= 7) || (r.kmLeft != null && r.kmLeft <= 500);
+    if (!hit || sent[r.key] === today) continue;
+    try { new Notification(`${r.car ? r.car + "：" : ""}${r.title}（${badge(r)}）`, { body: r.detail, tag: r.key }); } catch {}
+    sent[r.key] = today;
+  }
+  try { localStorage.setItem("kt-notified", JSON.stringify(sent)); } catch {}
+}
+
+// ---------- 起動 ----------
+try { const s = localStorage.getItem("kt-data"); if (s) DATA = JSON.parse(s); } catch { DATA = null; }
+updateNotifyBtn();
+render();
+checkNotify();
+// 開いたままでも日付が変わったら表示と通知を更新
+let lastDay = fDate(Date.now());
+setInterval(() => { const d = fDate(Date.now()); if (d !== lastDay) { lastDay = d; render(); } checkNotify(); }, 10 * 60 * 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { render(); checkNotify(); } });
+</script>
+</body>
+</html>

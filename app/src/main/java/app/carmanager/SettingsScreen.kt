@@ -91,6 +91,11 @@ fun SettingsScreen(nav: Navigator) {
                 Toast.makeText(ctx, "保存しました", Toast.LENGTH_SHORT).show()
             }) { Text("AIの設定を保存") }
 
+            SectionTitle("PCで見る")
+            Text("記録をファイルにしてPCへ送ります（Googleドライブ・メール・LINEなど）。PCでは下のページを開き、届いたファイルを読み込むと、期限のアラート付きで一覧できます。記録を更新したら、もう一度送ってください。", style = MaterialTheme.typography.bodySmall)
+            Button(onClick = { PcShare.share(ctx) }, modifier = Modifier.fillMaxWidth()) { Text("PCへ共有") }
+            Text("PC用ページ：${PcShare.VIEWER_URL}", style = MaterialTheme.typography.bodySmall)
+
             SectionTitle("バックアップ")
             Text("機種変更や再インストールに備えて、記録をファイルに保存できます（写真・動画・録音はファイルに含まれません）。", style = MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick = { export.launch("car-manager-backup-${fmtDate(System.currentTimeMillis()).replace("/", "")}.json") }, modifier = Modifier.fillMaxWidth()) {
