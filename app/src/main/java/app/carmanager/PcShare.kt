@@ -45,14 +45,24 @@ object PcShare {
             Media.decodeSampled(f, 240)?.let { bmp -> photos.put(car.id, toDataUrl(bmp)) }
         }
         o.put("carPhotos", photos)
+        // 思い出の車はアルバムの写真も小さくして入れる（1台6枚まで）
+        val album = JSONObject()
+        data.cars.filter { !it.isCurrent }.forEach { car ->
+            val arr = org.json.JSONArray()
+            car.photos.take(6).forEach { p ->
+                val f = Media.file(context, p)
+                if (f.exists()) Media.decodeSampled(f, 200)?.let { bmp -> arr.put(toDataUrl(bmp, 240)) }
+            }
+            if (arr.length() > 0) album.put(car.id, arr)
+        }
+        o.put("memoryPhotos", album)
         val name = "kuruma-techo_${fmtDate(System.currentTimeMillis()).replace("/", "")}.json"
         val f = File(Media.shareDir(context), name)
         f.writeText(o.toString())
         return f
     }
 
-    private fun toDataUrl(src: Bitmap): String {
-        val max = 320
+    private fun toDataUrl(src: Bitmap, max: Int = 320): String {
         val scale = minOf(1f, max.toFloat() / maxOf(src.width, src.height))
         val bmp = if (scale < 1f) Bitmap.createScaledBitmap(src, (src.width * scale).toInt(), (src.height * scale).toInt(), true) else src
         val bos = ByteArrayOutputStream()

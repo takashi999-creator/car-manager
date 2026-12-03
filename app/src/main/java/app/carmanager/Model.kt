@@ -54,7 +54,15 @@ data class Car(
     val startOdometer: Int? = null,
     val memo: String = "",
     val photo: String? = null,
+    /** 思い出用の写真（表紙 photo 以外）。files/media/ からの相対パス。 */
+    val photos: List<String> = emptyList(),
+    val comments: List<Comment> = emptyList(),
+    /** 手放したときの走行距離。 */
+    val endOdometer: Int? = null,
 ) {
+    /** 表紙を含むすべての写真。 */
+    fun allPhotos(): List<String> = (listOfNotNull(photo) + photos).distinct()
+
     fun displayName() = name.ifBlank { listOf(maker, model).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "名前のない車" } }
 
     fun toJson(): JSONObject = JSONObject()
@@ -63,6 +71,9 @@ data class Car(
         .putOpt("purchaseDate", purchaseDate).putOpt("releaseDate", releaseDate)
         .put("isCurrent", isCurrent).putOpt("startOdometer", startOdometer)
         .put("memo", memo).putOpt("photo", photo)
+        .put("photos", JSONArray(photos))
+        .put("comments", JSONArray().also { a -> comments.forEach { a.put(it.toJson()) } })
+        .putOpt("endOdometer", endOdometer)
 
     companion object {
         fun from(o: JSONObject) = Car(
@@ -79,7 +90,19 @@ data class Car(
             startOdometer = o.optIntOrNull("startOdometer"),
             memo = o.optString("memo"),
             photo = o.optStringOrNull("photo"),
+            photos = o.optJSONArray("photos")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList(),
+            comments = o.optJSONArray("comments")?.let { a -> (0 until a.length()).map { Comment.from(a.getJSONObject(it)) } } ?: emptyList(),
+            endOdometer = o.optIntOrNull("endOdometer"),
         )
+    }
+}
+
+/** 思い出の車へのコメント（日付つきのひとこと）。 */
+data class Comment(val id: String = newId(), val date: Long = System.currentTimeMillis(), val text: String = "") {
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("date", date).put("text", text)
+
+    companion object {
+        fun from(o: JSONObject) = Comment(o.optString("id", newId()), o.optLong("date", System.currentTimeMillis()), o.optString("text"))
     }
 }
 
@@ -181,7 +204,7 @@ data class AppData(
     fun latestOdometer(carId: String): Int? {
         val car = car(carId)
         val fromRecs = records.filter { it.carId == carId }.mapNotNull { it.odometer }.maxOrNull()
-        return listOfNotNull(fromRecs, car?.startOdometer).maxOrNull()
+        return listOfNotNull(fromRecs, car?.startOdometer, car?.endOdometer).maxOrNull()
     }
 
     fun toJson(): JSONObject {

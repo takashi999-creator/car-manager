@@ -56,7 +56,7 @@ object Store {
         val removed = data.records.filter { it.carId == id }
         if (ctx != null) {
             removed.flatMap { it.attachments }.forEach { Media.delete(ctx, it) }
-            data.car(id)?.photo?.let { Media.deletePath(ctx, it) }
+            data.car(id)?.allPhotos()?.forEach { Media.deletePath(ctx, it) }
         }
         save(data.copy(cars = data.cars.filter { it.id != id }, records = data.records.filter { it.carId != id }))
     }

@@ -69,6 +69,12 @@
   .kv div:nth-child(odd) { color: var(--sub); }
   .ai { white-space: pre-wrap; background: var(--bg); border-radius: 8px; padding: 10px; font-size: 13px; margin-top: 8px; }
   .mem { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+  .album { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .album img { width: 72px; height: 54px; object-fit: cover; border-radius: 6px; cursor: zoom-in; }
+  .album img.big { width: 100%; height: auto; cursor: zoom-out; }
+  .comments { margin-top: 10px; border-top: 1px solid var(--line); }
+  .cm { padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: 14px; white-space: pre-wrap; }
+  .cm .cd { color: #d81b60; font-size: 12px; font-weight: 700; }
   svg.chart { width: 100%; height: auto; display: block; }
   footer { text-align: center; color: var(--sub); font-size: 12px; padding: 20px; }
   @media print {
@@ -149,6 +155,7 @@ function latestOdo(carId) {
   const car = DATA.cars.find((c) => c.id === carId);
   const vals = DATA.records.filter((r) => r.carId === carId && r.odometer != null).map((r) => r.odometer);
   if (car && car.startOdometer != null) vals.push(car.startOdometer);
+  if (car && car.endOdometer != null) vals.push(car.endOdometer);
   return vals.length ? Math.max(...vals) : null;
 }
 
@@ -439,20 +446,25 @@ function accidents(carId) {
 }
 
 function memories(past) {
-  if (!past.length) return '<div class="card empty">まだ思い出の車はありません。スマホで車の「いま乗っている車」をオフにすると、ここに移ります。</div>';
+  if (!past.length) return '<div class="card empty">まだ思い出の車はありません。スマホの「思い出の車」画面の「思い出の車を追加」から、写真とコメント付きで登録できます。</div>';
   const list = past.slice().sort((a, b) => (b.releaseDate || b.purchaseDate || 0) - (a.releaseDate || a.purchaseDate || 0));
   return `<div class="mem">${list.map((car) => {
     const recs = DATA.records.filter((r) => r.carId === car.id);
     const odo = latestOdo(car.id);
     const driven = odo != null && car.startOdometer != null ? odo - car.startOdometer : null;
     const period = [car.purchaseDate && fMonth(car.purchaseDate), car.releaseDate && fMonth(car.releaseDate)].filter(Boolean).join(" 〜 ");
+    const album = (DATA.memoryPhotos && DATA.memoryPhotos[car.id]) || [];
+    const comments = (car.comments || []).slice().sort((a, b) => b.date - a.date);
     return `<div class="card"><div class="carhead">${photoTag(car)}<div>
       <h3 style="margin:0">${esc(carName(car))}</h3>
       <div class="muted">${esc([car.maker, car.model, car.year, car.color].filter(Boolean).join(" "))}</div>
       ${period ? `<div>乗っていた期間：${period}</div>` : ""}
-      ${driven > 0 ? `<div>一緒に走った距離：${fNum(driven)} km</div>` : ""}
-      <div class="muted">記録 ${recs.length}件　整備費 ${fYen(recs.filter((r) => r.category !== "FUEL").reduce((a, r) => a + (r.cost || 0), 0))}</div>
-    </div></div>${car.memo ? `<div style="margin-top:10px;white-space:pre-wrap">${esc(car.memo)}</div>` : ""}</div>`;
+      ${driven > 0 ? `<div>一緒に走った距離：${fNum(driven)} km</div>` : odo != null ? `<div>走行距離：${fNum(odo)} km</div>` : ""}
+      <div class="muted">写真 ${(car.photo ? 1 : 0) + (car.photos || []).length}枚・コメント ${comments.length}件${recs.length ? `　記録 ${recs.length}件` : ""}</div>
+    </div></div>${car.memo ? `<div style="margin-top:10px;white-space:pre-wrap">${esc(car.memo)}</div>` : ""}
+    ${album.length ? `<div class="album">${album.map((src) => `<img src="${src}" alt="" onclick="this.classList.toggle('big')">`).join("")}</div>` : ""}
+    ${comments.length ? `<div class="comments">${comments.map((cm) => `<div class="cm"><div class="cd">${fDate(cm.date)}</div><div>${esc(cm.text)}</div></div>`).join("")}</div>` : ""}
+    </div>`;
   }).join("")}</div>`;
 }
 
