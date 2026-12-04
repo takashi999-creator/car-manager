@@ -43,7 +43,7 @@ data class Reminder(
 
 private val MAINT = listOf(
     Category.OIL, Category.CVT, Category.AIR_FILTER, Category.AC_FILTER,
-    Category.WIPER, Category.INSPECTION, Category.INSURANCE,
+    Category.WIPER, Category.INSPECTION, Category.INSURANCE, Category.ETC_CARD,
 )
 
 fun computeReminders(data: AppData): List<Reminder> {
@@ -55,10 +55,13 @@ fun computeReminders(data: AppData): List<Reminder> {
             val title = when (cat) {
                 Category.INSPECTION -> "次回の${last.x("kind").ifBlank { "車検・点検" }}"
                 Category.INSURANCE -> "自動車保険の満期"
+                Category.ETC_CARD -> "ETCカードの有効期限"
                 else -> "${cat.label}の交換"
             }
             val where = when (cat) {
                 Category.INSURANCE -> last.place.ifBlank { "保険会社未登録" }
+                Category.ETC_CARD -> listOf(last.place, last.x("last4").let { if (it.isNotBlank()) "下4桁 $it" else "" })
+                    .filter { it.isNotBlank() }.joinToString(" ") + "　更新カードが届いたら差し替えを"
                 else -> if (last.place.isNotBlank()) "前回: ${last.place}" else ""
             }
             val kmLeft = if (last.nextOdometer != null && odo != null) last.nextOdometer - odo else null

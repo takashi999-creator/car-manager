@@ -322,7 +322,7 @@ fun CarEditScreen(nav: Navigator, carId: String?, memory: Boolean = false) {
 
 private val TILE_ORDER = listOf(
     Category.OIL, Category.CVT, Category.AIR_FILTER, Category.AC_FILTER, Category.WIPER,
-    Category.INSPECTION, Category.INSURANCE, Category.RESERVATION, Category.REPAIR,
+    Category.INSPECTION, Category.INSURANCE, Category.ETC, Category.ETC_CARD, Category.RESERVATION, Category.REPAIR,
     Category.BREAKDOWN, Category.ACCIDENT, Category.FUEL,
 )
 

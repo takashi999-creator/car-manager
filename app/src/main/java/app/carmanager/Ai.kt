@@ -67,6 +67,9 @@ object ClaudeApi {
 最後に「これは一般的な情報で、法的な助言ではありません。最終的な判断は保険会社・弁護士に確認してください」と添えてください。"""
 
     suspend fun askAccident(apiKey: String, model: String, situation: String, images: List<Bitmap>): String =
+        ask(apiKey, model, SYSTEM, situation, images)
+
+    suspend fun ask(apiKey: String, model: String, system: String, situation: String, images: List<Bitmap>): String =
         withContext(Dispatchers.IO) {
             val content = JSONArray()
             images.take(4).forEach { bmp ->
@@ -83,7 +86,7 @@ object ClaudeApi {
             val body = JSONObject()
                 .put("model", model)
                 .put("max_tokens", 2000)
-                .put("system", SYSTEM)
+                .put("system", system)
                 .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
 
             val conn = (URL(URL_MESSAGES).openConnection() as HttpURLConnection).apply {

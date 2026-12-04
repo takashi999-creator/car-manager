@@ -32,6 +32,14 @@ fun addMonths(t: Long, months: Int): Long {
     return c.timeInMillis
 }
 
+fun endOfMonth(t: Long): Long {
+    val c = Calendar.getInstance()
+    c.timeInMillis = t
+    c.set(Calendar.DAY_OF_MONTH, c.getActualMaximum(Calendar.DAY_OF_MONTH))
+    c.set(Calendar.HOUR_OF_DAY, 12); c.set(Calendar.MINUTE, 0)
+    return c.timeInMillis
+}
+
 fun addYears(t: Long, years: Int): Long = addMonths(t, years * 12)
 
 /** "12,345" や "12345km" のような入力を数値にする。 */

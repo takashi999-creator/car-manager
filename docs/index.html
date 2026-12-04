@@ -106,13 +106,13 @@
 const DAY = 86400000;
 const CAT = {
   OIL: "エンジンオイル", CVT: "CVT・ATフルード", AIR_FILTER: "エアクリーナー", AC_FILTER: "エアコンフィルター",
-  WIPER: "ワイパー", INSPECTION: "車検・点検", INSURANCE: "自動車保険", RESERVATION: "修理予約",
+  WIPER: "ワイパー", INSPECTION: "車検・点検", INSURANCE: "自動車保険", ETC: "ETC車載器", ETC_CARD: "ETCカード", RESERVATION: "修理予約",
   REPAIR: "修理", BREAKDOWN: "故障", ACCIDENT: "事故", FUEL: "給油・燃費",
 };
-const ICON = { OIL: "🛢", CVT: "⚙", AIR_FILTER: "🌬", AC_FILTER: "❄", WIPER: "🌧", INSPECTION: "📋", INSURANCE: "🛡",
+const ICON = { OIL: "🛢", CVT: "⚙", AIR_FILTER: "🌬", AC_FILTER: "❄", WIPER: "🌧", INSPECTION: "📋", INSURANCE: "🛡", ETC: "📟", ETC_CARD: "💳",
   RESERVATION: "📅", REPAIR: "🔧", BREAKDOWN: "⚠", ACCIDENT: "🚨", FUEL: "⛽" };
-const MAINT = ["OIL", "CVT", "AIR_FILTER", "AC_FILTER", "WIPER", "INSPECTION", "INSURANCE"];
-const ORDER = ["INSPECTION", "INSURANCE", "OIL", "CVT", "AIR_FILTER", "AC_FILTER", "WIPER", "RESERVATION", "REPAIR", "BREAKDOWN", "FUEL", "ACCIDENT"];
+const MAINT = ["OIL", "CVT", "AIR_FILTER", "AC_FILTER", "WIPER", "INSPECTION", "INSURANCE", "ETC_CARD"];
+const ORDER = ["INSPECTION", "INSURANCE", "ETC", "ETC_CARD", "OIL", "CVT", "AIR_FILTER", "AC_FILTER", "WIPER", "RESERVATION", "REPAIR", "BREAKDOWN", "FUEL", "ACCIDENT"];
 // 種類ごとの追加項目（キー: 表示名）。true/false の項目は表示名だけ出す。
 const FIELDS = {
   OIL: { element: "エレメント交換", oilType: "オイル", amount: "量(L)" },
@@ -121,14 +121,16 @@ const FIELDS = {
   AC_FILTER: { type: "タイプ", part: "品番" },
   WIPER: { position: "場所", kind: "交換", part: "品番" },
   INSPECTION: { kind: "種類", items: "内容" },
-  INSURANCE: { policyNo: "証券番号", phone: "事故受付", lawyerRider: "弁護士特約", vehicle: "車両保険", plan: "補償" },
+  INSURANCE: { policyNo: "証券番号", phone: "事故受付", roadPhone: "ロードサービス", lawyerRider: "弁護士特約", vehicle: "車両保険", plan: "補償" },
+  ETC: { mgmtNo: "車載器管理番号", etcType: "種類", maker: "メーカー・型番", serial: "シリアル", modelNo: "型式登録番号" },
+  ETC_CARD: { kind: "種類", last4: "下4桁", holder: "名義", phone: "電話" },
   RESERVATION: { content: "内容", phone: "電話", done: "完了" },
   REPAIR: { content: "内容", warranty: "保証" },
-  BREAKDOWN: { symptom: "症状", when: "いつ", freq: "頻度", lamp: "警告灯", status: "状態" },
+  BREAKDOWN: { symptom: "症状", lampColor: "警告灯の色", lamp: "警告灯", drivable: "走行", smoke: "煙・におい", brake: "ブレーキ・ハンドル異常", overheat: "オーバーヒート", leak: "液もれ", when: "いつ", freq: "頻度", status: "状態", aiAnswer: "AIの回答" },
   FUEL: { liters: "給油量(L)", unitPrice: "単価", fuelType: "油種" },
 };
-const PLACE = { INSURANCE: "保険会社", FUEL: "スタンド", INSPECTION: "お店", RESERVATION: "お店", REPAIR: "お店", BREAKDOWN: "発生場所" };
-const NEXT = { INSURANCE: "満期日", INSPECTION: "次回期限" };
+const PLACE = { ETC: "セットアップ店", ETC_CARD: "カード会社", INSURANCE: "保険会社", FUEL: "スタンド", INSPECTION: "お店", RESERVATION: "お店", REPAIR: "お店", BREAKDOWN: "発生場所" };
+const NEXT = { INSURANCE: "満期日", INSPECTION: "次回期限", ETC_CARD: "有効期限" };
 
 let DATA = null;
 let tab = null;
@@ -170,7 +172,7 @@ function reminders() {
       if (!last) continue;
       const kmLeft = last.nextOdometer != null && odo != null ? last.nextOdometer - odo : null;
       if (last.nextDate == null && kmLeft == null) continue;
-      const title = cat === "INSPECTION" ? `次回の${x(last, "kind") || "車検・点検"}` : cat === "INSURANCE" ? "自動車保険の満期" : `${CAT[cat]}の交換`;
+      const title = cat === "INSPECTION" ? `次回の${x(last, "kind") || "車検・点検"}` : cat === "INSURANCE" ? "自動車保険の満期" : cat === "ETC_CARD" ? "ETCカードの有効期限" : `${CAT[cat]}の交換`;
       const where = cat === "INSURANCE" ? (last.place || "保険会社未登録") : (last.place ? "前回: " + last.place : "");
       out.push({
         key: cat + ":" + last.id, carId: car.id, car: carName(car), title, cat,
@@ -386,6 +388,7 @@ function details(r) {
   for (const [k, label] of Object.entries(f)) {
     const v = x(r, k);
     if (!v || v === "false") continue;
+    if (k === "aiAnswer") { out.push(`<details><summary>AIの回答</summary><div class="ai">${esc(v)}</div></details>`); continue; }
     out.push(v === "true" ? `<span class="tag">${esc(label)}</span>` : `${esc(label)}：${esc(v)}`);
   }
   if (r.memo) out.push(`<span class="muted">${esc(r.memo)}</span>`);

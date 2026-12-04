@@ -15,6 +15,8 @@ enum class Category(val label: String, val defaultMonths: Int, val defaultKm: In
     WIPER("ワイパー", 12, 0),
     INSPECTION("車検・点検", 0, 0),
     INSURANCE("自動車保険", 12, 0),
+    ETC("ETC車載器", 0, 0),
+    ETC_CARD("ETCカード", 0, 0),
     RESERVATION("修理予約", 0, 0),
     REPAIR("修理", 0, 0),
     BREAKDOWN("故障", 0, 0),

@@ -21,6 +21,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BeachAccess
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.LocalGasStation
@@ -61,6 +63,8 @@ fun categoryIcon(c: Category): ImageVector = when (c) {
     Category.WIPER -> Icons.Default.BeachAccess
     Category.INSPECTION -> Icons.Default.Event
     Category.INSURANCE -> Icons.Default.Security
+    Category.ETC -> Icons.Default.Memory
+    Category.ETC_CARD -> Icons.Default.CreditCard
     Category.RESERVATION -> Icons.Default.EventAvailable
     Category.REPAIR -> Icons.Default.Build
     Category.BREAKDOWN -> Icons.Default.ReportProblem
@@ -106,6 +110,7 @@ fun extraFields(c: Category): List<XF> = when (c) {
     Category.INSURANCE -> listOf(
         XF.Txt("policyNo", "証券番号"),
         XF.Txt("phone", "事故受付の電話番号", "例：0120-XXX-XXX"),
+        XF.Txt("roadPhone", "ロードサービスの電話番号", "故障時の画面から電話できます"),
         XF.Choice("lawyerRider", "弁護士費用特約", listOf("あり", "なし", "わからない")),
         XF.Choice("vehicle", "車両保険", listOf("一般型", "エコノミー型", "なし")),
         XF.Txt("plan", "補償内容メモ", "対人・対物無制限 など", multi = true),
@@ -123,8 +128,27 @@ fun extraFields(c: Category): List<XF> = when (c) {
         XF.Txt("symptom", "症状", "例：エンジンをかけるとキュルキュル音がする", multi = true),
         XF.Choice("when", "いつ起きるか", listOf("エンジン始動時", "走行中", "加速時", "ブレーキ時", "曲がるとき", "停車中", "エアコン使用時", "常に")),
         XF.Choice("freq", "頻度", listOf("毎回", "ときどき", "一度だけ")),
+        XF.Choice("lampColor", "警告灯の色", listOf("赤", "黄・オレンジ", "緑・青", "点灯なし")),
         XF.Txt("lamp", "点灯した警告灯", "例：エンジンマーク（黄色）"),
+        XF.Choice("drivable", "走れる？", listOf("ふつうに走れる", "走れるが不安", "走れない・エンジンがかからない")),
+        XF.Bool("smoke", "煙・焦げ臭い・ガソリン臭がする"),
+        XF.Bool("brake", "ブレーキ・ハンドルがおかしい"),
+        XF.Bool("overheat", "水温計が高い・オーバーヒートした"),
+        XF.Bool("leak", "車の下に液体がもれている"),
         XF.Choice("status", "状態", listOf("未修理", "修理予約済み", "修理済み", "様子見")),
+    )
+    Category.ETC -> listOf(
+        XF.Txt("mgmtNo", "車載器管理番号（19桁）", "例：12345-123456789-12345"),
+        XF.Choice("etcType", "種類", listOf("ETC", "ETC2.0")),
+        XF.Txt("maker", "メーカー・型番"),
+        XF.Txt("serial", "シリアル番号（Serial No.）"),
+        XF.Txt("modelNo", "型式登録番号"),
+    )
+    Category.ETC_CARD -> listOf(
+        XF.Choice("kind", "カードの種類", listOf("クレジット一体型", "ETC専用カード", "ETCパーソナルカード", "法人カード")),
+        XF.Txt("last4", "カード番号の下4桁（全部の番号は入れないでください）"),
+        XF.Txt("holder", "名義"),
+        XF.Txt("phone", "カード会社の電話番号"),
     )
     Category.FUEL -> listOf(
         XF.Num("liters", "給油量(L)"),
@@ -137,6 +161,8 @@ fun extraFields(c: Category): List<XF> = when (c) {
 
 fun placeLabel(c: Category) = when (c) {
     Category.INSURANCE -> "保険会社"
+    Category.ETC -> "セットアップした店"
+    Category.ETC_CARD -> "カード会社"
     Category.FUEL -> "ガソリンスタンド"
     Category.INSPECTION -> "車検・点検をしたお店"
     Category.RESERVATION, Category.REPAIR -> "整備工場・お店"
@@ -146,6 +172,8 @@ fun placeLabel(c: Category) = when (c) {
 
 fun dateLabel(c: Category) = when (c) {
     Category.INSURANCE -> "契約開始日"
+    Category.ETC -> "セットアップ日"
+    Category.ETC_CARD -> "発行・更新日"
     Category.RESERVATION -> "予約日時"
     Category.BREAKDOWN -> "発生日"
     Category.FUEL -> "給油日"
@@ -156,13 +184,14 @@ fun dateLabel(c: Category) = when (c) {
 
 fun nextLabel(c: Category) = when (c) {
     Category.INSURANCE -> "満期日"
+    Category.ETC_CARD -> "有効期限"
     Category.INSPECTION -> "次回の期限（車検証の有効期限など）"
     else -> "次回交換の目安日"
 }
 
-fun hasNext(c: Category) = c in listOf(Category.OIL, Category.CVT, Category.AIR_FILTER, Category.AC_FILTER, Category.WIPER, Category.INSPECTION, Category.INSURANCE)
+fun hasNext(c: Category) = c in listOf(Category.OIL, Category.CVT, Category.AIR_FILTER, Category.AC_FILTER, Category.WIPER, Category.INSPECTION, Category.INSURANCE, Category.ETC_CARD)
 fun hasNextKm(c: Category) = c in listOf(Category.OIL, Category.CVT, Category.AIR_FILTER, Category.AC_FILTER)
-fun hasMedia(c: Category) = c in listOf(Category.REPAIR, Category.BREAKDOWN, Category.RESERVATION, Category.INSPECTION, Category.INSURANCE, Category.OIL)
+fun hasMedia(c: Category) = c in listOf(Category.REPAIR, Category.BREAKDOWN, Category.RESERVATION, Category.INSPECTION, Category.INSURANCE, Category.OIL, Category.ETC)
 
 fun summary(r: Rec): String {
     val parts = mutableListOf<String>()
@@ -190,7 +219,8 @@ fun shareText(context: Context, r: Rec): String {
     r.odometer?.let { sb.append("走行距離：${fmtNum(it)} km\n") }
     extraFields(r.category).forEach { f ->
         val v = r.extras[f.key].orEmpty()
-        if (v.isNotBlank() && f !is XF.Bool) sb.append("${f.label}：$v\n")
+        if (f is XF.Bool) { if (v == "true") sb.append("・${f.label}\n") }
+        else if (v.isNotBlank()) sb.append("${f.label}：$v\n")
     }
     if (r.memo.isNotBlank()) sb.append("メモ：${r.memo}\n")
     if (r.attachments.isNotEmpty()) sb.append("\n写真・動画・録音を${r.attachments.size}件添付します。\n")
@@ -293,7 +323,8 @@ fun RecEditScreen(nav: Navigator, carId: String, cat: Category, recId: String?) 
             place = if (cat in listOf(Category.BREAKDOWN, Category.RESERVATION)) "" else prev?.place.orEmpty(),
             extras = when (cat) {
                 Category.FUEL -> mapOf("full" to "true", "fuelType" to prev?.x("fuelType").orEmpty())
-                Category.INSURANCE -> prev?.extras?.filterKeys { it in listOf("phone", "lawyerRider", "vehicle", "plan") } ?: emptyMap()
+                Category.INSURANCE -> prev?.extras?.filterKeys { it in listOf("phone", "roadPhone", "lawyerRider", "vehicle", "plan") } ?: emptyMap()
+                Category.ETC_CARD -> prev?.extras?.filterKeys { it in listOf("kind", "last4", "holder", "phone") } ?: emptyMap()
                 else -> emptyMap()
             },
             date = if (cat == Category.RESERVATION) startOfDay(System.currentTimeMillis()) + DAY + 10 * 3600_000L else System.currentTimeMillis(),
@@ -312,7 +343,9 @@ fun RecEditScreen(nav: Navigator, carId: String, cat: Category, recId: String?) 
             val l = parseDoubleLoose(r.x("liters")); val u = parseDoubleLoose(r.x("unitPrice"))
             if (l != null && u != null) c = Math.round(l * u).toInt()
         }
-        return r.copy(odometer = parseIntLoose(odo), cost = c, nextOdometer = parseIntLoose(nextOdo))
+        // ETCカードの有効期限は「月/年」なので月末にそろえる
+        val next = if (cat == Category.ETC_CARD) r.nextDate?.let { endOfMonth(it) } else r.nextDate
+        return r.copy(odometer = parseIntLoose(odo), cost = c, nextOdometer = parseIntLoose(nextOdo), nextDate = next)
     }
 
     fun save(andThen: () -> Unit = { nav.back() }) {
@@ -328,7 +361,10 @@ fun RecEditScreen(nav: Navigator, carId: String, cat: Category, recId: String?) 
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             DateField(dateLabel(cat), r.date, { if (it != null) r = r.copy(date = it) }, withTime = cat == Category.RESERVATION, clearable = false)
-            if (cat != Category.INSURANCE && cat != Category.RESERVATION) {
+            if (cat == Category.ETC) {
+                Text("車載器のラベル（本体の側面・裏面など）に書かれている番号です。ラベルの写真も下で保存しておくと安心です。", style = MaterialTheme.typography.bodySmall)
+            }
+            if (cat !in listOf(Category.INSURANCE, Category.RESERVATION, Category.ETC, Category.ETC_CARD)) {
                 Field("走行距離(km)", odo, { odo = it }, number = true, placeholder = latestOdo?.let { "前回 ${fmtNum(it)}" } ?: "")
             }
             Field(placeLabel(cat), r.place, { r = r.copy(place = it) })
@@ -343,14 +379,14 @@ fun RecEditScreen(nav: Navigator, carId: String, cat: Category, recId: String?) 
                 }
             }
             Field(
-                when (cat) { Category.INSURANCE -> "保険料(円/年)"; Category.FUEL -> "金額(円)（空欄なら自動計算）"; Category.RESERVATION -> "見積もり(円)"; else -> "費用(円)" },
+                when (cat) { Category.ETC_CARD -> "年会費(円)"; Category.ETC -> "購入・セットアップ費用(円)"; Category.INSURANCE -> "保険料(円/年)"; Category.FUEL -> "金額(円)（空欄なら自動計算）"; Category.RESERVATION -> "見積もり(円)"; else -> "費用(円)" },
                 cost, { cost = it }, number = true,
             )
             if (hasNext(cat)) {
                 SectionTitle("次回のお知らせ")
                 DateField(nextLabel(cat), r.nextDate, { r = r.copy(nextDate = it) })
                 if (hasNextKm(cat)) Field("次回交換の目安距離(km)", nextOdo, { nextOdo = it }, number = true)
-                OutlinedButton(onClick = {
+                if (cat != Category.ETC_CARD) OutlinedButton(onClick = {
                     val months = when (cat) {
                         Category.INSPECTION -> when (r.x("kind")) { "車検" -> 24; "6ヶ月点検" -> 6; else -> 12 }
                         else -> cat.defaultMonths
@@ -365,6 +401,7 @@ fun RecEditScreen(nav: Navigator, carId: String, cat: Category, recId: String?) 
                         Category.CVT -> "目安：40,000km前後（メーカーにより「無交換」の場合もあります）"
                         Category.INSPECTION -> "車検は新車から3年、その後2年ごと。正確な期限は車検証の「有効期間の満了する日」を入れてください"
                         Category.INSURANCE -> "満期の30日前・7日前などにお知らせします"
+                        Category.ETC_CARD -> "カード表面の有効期限（月/年）の月を選んでください（月末に自動でそろえます）。更新カードはふつう期限の1か月ほど前に届くので、届いたら車載器のカードを差し替えましょう。30日前・7日前などにお知らせします"
                         else -> "期限の30日前・7日前・前日・当日にお知らせします（設定で変更可）"
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -374,8 +411,15 @@ fun RecEditScreen(nav: Navigator, carId: String, cat: Category, recId: String?) 
             if (hasMedia(cat)) {
                 AttachmentsEditor(
                     r.attachments, { r = r.copy(attachments = it) },
-                    title = if (cat == Category.BREAKDOWN) "症状を記録（動画・異音の録音が整備工場に伝わりやすいです）" else "写真・動画・録音",
+                    title = when (cat) {
+                        Category.BREAKDOWN -> "症状を記録（動画・異音の録音が整備工場に伝わりやすいです）"
+                        Category.ETC -> "車載器ラベルの写真（管理番号が読めるように撮影）"
+                        else -> "写真・動画・録音"
+                    },
                 )
+            }
+            if (cat == Category.BREAKDOWN) {
+                BreakdownHelp(carId, r, ::build) { ans -> r = r.copy(extras = r.extras + ("aiAnswer" to ans)) }
             }
             Button(onClick = { save() }, modifier = Modifier.fillMaxWidth()) { Text("保存") }
             if (cat in listOf(Category.BREAKDOWN, Category.REPAIR, Category.RESERVATION)) {
