@@ -198,7 +198,7 @@ fun AccidentScreen(nav: Navigator, carId: String, recId: String?) {
                                     }
                                     list
                                 }
-                                val ans = ClaudeApi.askAccident(key, Store.data.settings.aiModel, situationText(rec, diagram), images)
+                                val ans = AiApi.askAccident(key, Store.data.settings.aiModel, situationText(rec, diagram), images)
                                 r = r.copy(extras = r.extras + ("aiAnswer" to ans))
                             } catch (e: Exception) {
                                 Toast.makeText(ctx, e.message ?: "エラーが発生しました", Toast.LENGTH_LONG).show()
@@ -210,7 +210,7 @@ fun AccidentScreen(nav: Navigator, carId: String, recId: String?) {
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     if (aiBusy) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Text("  考え中…") }
-                    else Text("APIキーで直接聞く（回答は上の欄に入ります）")
+                    else Text("Geminiで直接聞く（回答は上の欄に入ります）")
                 }
             }
             Text("※ここでの案内は一般的な情報で、法的な助言ではありません。", style = MaterialTheme.typography.labelSmall)
@@ -265,7 +265,7 @@ fun situationText(r: Rec, d: Diagram): String =
         (if (d.items.isNotEmpty()) "\n" + d.describe() + "\n（道路の図の画像が現場の図です。青=自分の車、赤=相手の車、点線の矢印=進行方向）\n" else "") +
         "\nどうしたらよいか教えてください。"
 
-fun aiPromptText(r: Rec, d: Diagram): String = ClaudeApi.SYSTEM + "\n\n---\n\n" + situationText(r, d)
+fun aiPromptText(r: Rec, d: Diagram): String = AiApi.SYSTEM + "\n\n---\n\n" + situationText(r, d)
 
 fun reportText(r: Rec, d: Diagram): String =
     "【交通事故の記録】\n" + baseText(r) + (if (r.memo.isNotBlank()) "メモ：${r.memo}\n" else "") +

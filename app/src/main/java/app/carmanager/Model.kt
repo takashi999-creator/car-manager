@@ -165,7 +165,7 @@ data class Settings(
     val licenseExpiry: Long? = null,
     val licenseColor: String = "",
     val apiKey: String = "",
-    val aiModel: String = "claude-sonnet-5-5",
+    val aiModel: String = AiApi.DEFAULT_MODEL,
     val notifyDays: List<Int> = listOf(30, 7, 1, 0),
     val selectedCarId: String? = null,
 ) {
@@ -183,8 +183,9 @@ data class Settings(
             return Settings(
                 licenseExpiry = o.optLongOrNull("licenseExpiry"),
                 licenseColor = o.optString("licenseColor"),
-                apiKey = o.optString("apiKey"),
-                aiModel = o.optString("aiModel").ifBlank { "claude-sonnet-5-5" },
+                // 以前の Claude 用の設定は Gemini では使えないので、入れ直してもらう
+                apiKey = if (o.optString("aiModel").startsWith("claude")) "" else o.optString("apiKey"),
+                aiModel = o.optString("aiModel").takeIf { it.isNotBlank() && !it.startsWith("claude") } ?: AiApi.DEFAULT_MODEL,
                 notifyDays = if (days.isEmpty()) listOf(30, 7, 1, 0) else days,
                 selectedCarId = o.optStringOrNull("selectedCarId"),
             )

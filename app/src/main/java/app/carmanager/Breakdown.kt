@@ -164,7 +164,7 @@ fun BreakdownHelp(carId: String, r: Rec, build: () -> Rec, onAnswer: (String) ->
                         rec.attachments.filter { it.type == MediaType.PHOTO }.take(3)
                             .mapNotNull { Media.decodeSampled(Media.file(ctx, it.path), 1280) }
                     }
-                    val ans = ClaudeApi.ask(key, Store.data.settings.aiModel, BreakdownGuide.SYSTEM, BreakdownGuide.situationText(Store.data, rec), images)
+                    val ans = AiApi.ask(key, Store.data.settings.aiModel, BreakdownGuide.SYSTEM, BreakdownGuide.situationText(Store.data, rec), images)
                     onAnswer(ans)
                 } catch (e: Exception) {
                     Toast.makeText(ctx, e.message ?: "エラーが発生しました", Toast.LENGTH_LONG).show()
@@ -174,7 +174,7 @@ fun BreakdownHelp(carId: String, r: Rec, build: () -> Rec, onAnswer: (String) ->
             }
         }, modifier = Modifier.fillMaxWidth()) {
             if (busy) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Text("  考え中…") }
-            else Text("APIキーで直接聞く（回答は上の欄に入ります）")
+            else Text("Geminiで直接聞く（回答は上の欄に入ります）")
         }
     }
     Text("※AIの回答は一般的な目安です。実際の診断は整備工場で受けてください。", style = MaterialTheme.typography.labelSmall)

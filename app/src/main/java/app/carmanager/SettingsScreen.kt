@@ -79,15 +79,19 @@ fun SettingsScreen(nav: Navigator) {
                 Scheduler.runNow(ctx)
             }) { Text("通知をテスト") }
 
-            SectionTitle("（任意）APIキーで直接AIに聞く")
-            Text("ふだんは不要です。事故の相談は「AIアプリで相談する」でClaudeアプリなどに送れます。アプリ内で直接回答を受け取りたい場合だけ、Claude Console で発行した API キーを入れてください（API の利用料は有料プランとは別にかかります）。キーはこのスマホの中だけに保存され、バックアップには含まれません。", style = MaterialTheme.typography.bodySmall)
+            SectionTitle("（任意）Gemini APIで直接AIに聞く")
+            Text("ふだんは不要です。事故・故障の相談は「AIアプリで相談する」でAIアプリに送れます。アプリ内で直接回答を受け取りたい場合だけ、Google AI Studio（aistudio.google.com）で作った Gemini の API キーを入れてください。無料枠（回数制限あり）で使えます。無料枠では、送った内容がGoogleのサービス改善に使われることがあります。キーはこのスマホの中だけに保存され、バックアップには含まれません。", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(
-                value = key, onValueChange = { key = it }, label = { Text("Claude APIキー") }, singleLine = true,
+                value = key, onValueChange = { key = it }, label = { Text("Gemini APIキー") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("モデル") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedButton(onClick = {
+                try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://aistudio.google.com/apikey"))) } catch (_: Exception) {}
+            }) { Text("APIキーを作る（Google AI Studio を開く）") }
+            OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("モデル（ふつうは変更不要）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Text("使えないモデルのときは、自動で別のモデル（gemini-3.1-flash-lite など）で試します。", style = MaterialTheme.typography.bodySmall)
             Button(onClick = {
-                Store.updateSettings(Store.data.settings.copy(apiKey = key.trim(), aiModel = model.trim().ifBlank { "claude-sonnet-5-5" }))
+                Store.updateSettings(Store.data.settings.copy(apiKey = key.trim(), aiModel = model.trim().ifBlank { AiApi.DEFAULT_MODEL }))
                 Toast.makeText(ctx, "保存しました", Toast.LENGTH_SHORT).show()
             }) { Text("AIの設定を保存") }
 

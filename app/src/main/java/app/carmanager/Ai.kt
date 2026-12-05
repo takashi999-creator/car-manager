@@ -54,8 +54,12 @@ object AccidentGuide {
     }
 }
 
-object ClaudeApi {
-    private const val URL_MESSAGES = "https://api.anthropic.com/v1/messages"
+/** Google の Gemini API（任意。設定でAPIキーを入れたときだけ使う）。 */
+object AiApi {
+    const val DEFAULT_MODEL = "gemini-3.6-flash"
+    /** 指定モデルが使えないとき（無料枠の対象外など）に試すモデル。 */
+    private val FALLBACK = listOf("gemini-3.6-flash", "gemini-3.1-flash-lite")
+    private const val BASE = "https://generativelanguage.googleapis.com/v1beta/models/"
 
     const val SYSTEM = """あなたは日本の交通事故に詳しいアシスタントです。
 ユーザーは事故の当事者で、混乱しているかもしれません。やさしい日本語で、次の順に簡潔に答えてください。
@@ -66,58 +70,86 @@ object ClaudeApi {
 5. 残しておくべき証拠・記録
 最後に「これは一般的な情報で、法的な助言ではありません。最終的な判断は保険会社・弁護士に確認してください」と添えてください。"""
 
+    private class ApiError(val code: Int, message: String) : RuntimeException(message)
+
     suspend fun askAccident(apiKey: String, model: String, situation: String, images: List<Bitmap>): String =
         ask(apiKey, model, SYSTEM, situation, images)
 
     suspend fun ask(apiKey: String, model: String, system: String, situation: String, images: List<Bitmap>): String =
         withContext(Dispatchers.IO) {
-            val content = JSONArray()
+            val parts = JSONArray()
             images.take(4).forEach { bmp ->
-                content.put(
-                    JSONObject().put("type", "image").put(
-                        "source", JSONObject()
-                            .put("type", "base64")
-                            .put("media_type", "image/jpeg")
-                            .put("data", toBase64Jpeg(bmp))
-                    )
-                )
+                parts.put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", toBase64Jpeg(bmp))))
             }
-            content.put(JSONObject().put("type", "text").put("text", situation))
+            parts.put(JSONObject().put("text", situation))
             val body = JSONObject()
-                .put("model", model)
-                .put("max_tokens", 2000)
-                .put("system", system)
-                .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
+                .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
+                .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+                .toString()
 
-            val conn = (URL(URL_MESSAGES).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 20_000
-                readTimeout = 120_000
-                doOutput = true
-                setRequestProperty("content-type", "application/json")
-                setRequestProperty("x-api-key", apiKey.trim())
-                setRequestProperty("anthropic-version", "2023-06-01")
-            }
-            try {
-                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                val code = conn.responseCode
-                val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                if (code !in 200..299) {
-                    val msg = try { JSONObject(text).optJSONObject("error")?.optString("message") } catch (_: Exception) { null }
-                    throw RuntimeException("AIに接続できませんでした（$code）${msg?.let { "：$it" } ?: ""}")
+            // 指定のモデル → だめなら予備のモデルの順に試す
+            val models = (listOf(model.trim().ifBlank { DEFAULT_MODEL }) + FALLBACK).distinct()
+            var last: ApiError? = null
+            for (m in models) {
+                try {
+                    return@withContext call(apiKey, m, body)
+                } catch (e: ApiError) {
+                    last = e
+                    // キーの間違いなどは、別のモデルでも同じなのですぐやめる
+                    if (e.code == 400 || e.code == 401 || e.code == 403 && !e.message.orEmpty().contains("model", true)) break
                 }
-                val arr = JSONObject(text).optJSONArray("content") ?: JSONArray()
-                val sb = StringBuilder()
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    if (o.optString("type") == "text") sb.append(o.optString("text"))
-                }
-                sb.toString().ifBlank { "回答が空でした" }
-            } finally {
-                conn.disconnect()
             }
+            throw RuntimeException(explain(last))
         }
+
+    private fun call(apiKey: String, model: String, body: String): String {
+        val conn = (URL(BASE + model + ":generateContent").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 20_000
+            readTimeout = 120_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("x-goog-api-key", apiKey.trim())
+        }
+        try {
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                val msg = try { JSONObject(text).optJSONObject("error")?.optString("message") } catch (_: Exception) { null }
+                throw ApiError(code, msg.orEmpty())
+            }
+            val root = JSONObject(text)
+            val cand = root.optJSONArray("candidates")?.optJSONObject(0)
+            val arr = cand?.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
+            val sb = StringBuilder()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                if (!o.optBoolean("thought", false)) sb.append(o.optString("text"))
+            }
+            if (sb.isBlank()) {
+                val reason = cand?.optString("finishReason").orEmpty()
+                    .ifBlank { root.optJSONObject("promptFeedback")?.optString("blockReason").orEmpty() }
+                return if (reason == "SAFETY" || reason.isNotBlank() && reason != "STOP") "回答を作れませんでした（$reason）。内容を少し変えてもう一度試してください。" else "回答が空でした"
+            }
+            return sb.toString()
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun explain(e: ApiError?): String {
+        if (e == null) return "AIに接続できませんでした"
+        val hint = when (e.code) {
+            400 -> if (e.message.orEmpty().contains("API key", true)) "APIキーが正しくないようです。設定画面で確認してください" else "送った内容に問題がありました"
+            401, 403 -> "APIキーが正しくないか、使えない状態です。設定画面で確認してください"
+            404 -> "モデル名が見つかりません。設定画面のモデルを確認してください"
+            429 -> "無料枠の回数制限に達しました。しばらく待ってからもう一度試してください"
+            else -> "通信エラーです。電波の良い場所でもう一度試してください"
+        }
+        return "AIに接続できませんでした（${e.code}）：$hint"
+    }
 
     private fun toBase64Jpeg(src: Bitmap): String {
         val max = 1280
