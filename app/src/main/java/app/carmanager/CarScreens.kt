@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
@@ -357,7 +358,10 @@ fun LazyListScope.carDashboard(nav: Navigator, data: AppData, carId: String) {
                 averageEconomy(data.recordsOf(carId, Category.FUEL))?.let { Text("平均燃費 %.1f km/L".format(it), color = Ok) }
                 if (!car.isCurrent) Text("思い出の車", color = Color(0xFFD81B60))
             }
-            IconButton(onClick = { nav.go(Nav.CarEdit(carId)) }) { Icon(Icons.Default.Edit, "車の情報を編集", tint = Brand) }
+            Column {
+                IconButton(onClick = { nav.go(Nav.Studio(carId)) }) { Icon(Icons.Default.CameraAlt, "撮影モード", tint = Brand) }
+                IconButton(onClick = { nav.go(Nav.CarEdit(carId)) }) { Icon(Icons.Default.Edit, "車の情報を編集", tint = Brand) }
+            }
         }
     }
     if (reminders.isNotEmpty()) {

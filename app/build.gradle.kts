@@ -12,8 +12,8 @@ android {
         applicationId = "app.carmanager"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.4.0"
     }
 
     // テスト用の固定署名鍵（上書きインストールできるようにするため）。配布用の鍵ではありません。
@@ -60,5 +60,9 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
 
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+
+    // 撮影モード：車の切り抜き・ナンバー検出（端末内AI。Google Play開発者サービス経由で部品を取得）
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition-japanese:16.0.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

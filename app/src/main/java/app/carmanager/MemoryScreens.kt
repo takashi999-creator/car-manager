@@ -228,6 +228,9 @@ fun MemoryScreen(nav: Navigator, carId: String) {
                         pickMany.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }) { Icon(Icons.Default.PhotoLibrary, null); Spacer(Modifier.width(4.dp)); Text("アルバムから選ぶ（複数可）") }
                 }
+                OutlinedButton(onClick = { nav.go(Nav.Studio(carId)) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                    Text("📷 撮影モードで加工（きれい補正・背景・昔の日付）")
+                }
                 if (photos.isNotEmpty()) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                         items(photos, key = { it }) { p ->
