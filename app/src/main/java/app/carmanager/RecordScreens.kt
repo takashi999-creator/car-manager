@@ -5,6 +5,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -70,6 +73,7 @@ fun categoryIcon(c: Category): ImageVector = when (c) {
     Category.BREAKDOWN -> Icons.Default.ReportProblem
     Category.ACCIDENT -> Icons.Default.Warning
     Category.FUEL -> Icons.Default.LocalGasStation
+    Category.ODO -> Icons.Default.Speed
 }
 
 // ---------- 種類ごとの入力項目 ----------
@@ -114,6 +118,8 @@ fun extraFields(c: Category): List<XF> = when (c) {
         XF.Choice("lawyerRider", "弁護士費用特約", listOf("あり", "なし", "わからない")),
         XF.Choice("vehicle", "車両保険", listOf("一般型", "エコノミー型", "なし")),
         XF.Txt("plan", "補償内容メモ", "対人・対物無制限 など", multi = true),
+        XF.Num("contractOdo", "契約時の走行距離(km)"),
+        XF.Num("limitKm", "契約の走行距離(km)（例：年間5,000km）"),
     )
     Category.RESERVATION -> listOf(
         XF.Txt("content", "予約内容", "例：異音の点検、タイヤ交換"),
@@ -157,6 +163,7 @@ fun extraFields(c: Category): List<XF> = when (c) {
         XF.Choice("fuelType", "油種", listOf("レギュラー", "ハイオク", "軽油")),
     )
     Category.ACCIDENT -> emptyList()
+    Category.ODO -> emptyList()
 }
 
 fun placeLabel(c: Category) = when (c) {
@@ -323,7 +330,8 @@ fun RecEditScreen(nav: Navigator, carId: String, cat: Category, recId: String?) 
             place = if (cat in listOf(Category.BREAKDOWN, Category.RESERVATION)) "" else prev?.place.orEmpty(),
             extras = when (cat) {
                 Category.FUEL -> mapOf("full" to "true", "fuelType" to prev?.x("fuelType").orEmpty())
-                Category.INSURANCE -> prev?.extras?.filterKeys { it in listOf("phone", "roadPhone", "lawyerRider", "vehicle", "plan") } ?: emptyMap()
+                Category.INSURANCE -> (prev?.extras?.filterKeys { it in listOf("phone", "roadPhone", "lawyerRider", "vehicle", "plan", "limitKm") } ?: emptyMap()) +
+                    (data.latestOdometer(carId)?.let { mapOf("contractOdo" to it.toString()) } ?: emptyMap())
                 Category.ETC_CARD -> prev?.extras?.filterKeys { it in listOf("kind", "last4", "holder", "phone") } ?: emptyMap()
                 else -> emptyMap()
             },
@@ -345,7 +353,12 @@ fun RecEditScreen(nav: Navigator, carId: String, cat: Category, recId: String?) 
         }
         // ETCカードの有効期限は「月/年」なので月末にそろえる
         val next = if (cat == Category.ETC_CARD) r.nextDate?.let { endOfMonth(it) } else r.nextDate
-        return r.copy(odometer = parseIntLoose(odo), cost = c, nextOdometer = parseIntLoose(nextOdo), nextDate = next)
+        // 保険は「契約時の距離＋契約距離」を超えてはいけない距離として持つ
+        val nextKm = if (cat == Category.INSURANCE) {
+            val s = parseIntLoose(r.x("contractOdo")); val l = parseIntLoose(r.x("limitKm"))
+            if (s != null && l != null && l > 0) s + l else null
+        } else parseIntLoose(nextOdo)
+        return r.copy(odometer = parseIntLoose(odo), cost = c, nextOdometer = nextKm, nextDate = next)
     }
 
     fun save(andThen: () -> Unit = { nav.back() }) {
@@ -376,6 +389,25 @@ fun RecEditScreen(nav: Navigator, carId: String, cat: Category, recId: String?) 
                     is XF.Num -> Field(f.label, v, set, number = true)
                     is XF.Bool -> SwitchRow(f.label, v == "true") { set(it.toString()) }
                     is XF.Choice -> ChoiceRow(f.label, f.options, v, set)
+                }
+            }
+            if (cat == Category.INSURANCE) {
+                Text("走行距離で契約する保険なら、よくある区分から選べます", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(3000, 5000, 7000, 10000, 15000).forEach { km ->
+                        FilterChip(selected = parseIntLoose(r.x("limitKm")) == km, onClick = {
+                            r = r.copy(extras = r.extras + ("limitKm" to km.toString()))
+                        }, label = { Text("${fmtNum(km)}km") })
+                    }
+                }
+                val s = parseIntLoose(r.x("contractOdo")); val l = parseIntLoose(r.x("limitKm"))
+                if (s != null && l != null && l > 0) {
+                    InfoCard {
+                        Text("超えてはいけない距離：${fmtNum(s + l)} km", fontWeight = FontWeight.Bold, color = Warn)
+                        Text("契約時 ${fmtNum(s)} km ＋ 契約 ${fmtNum(l)} km。メーターがこの数字に近づくとお知らせします。", style = MaterialTheme.typography.bodySmall)
+                    }
+                } else {
+                    Text("契約時の走行距離は、保険証券や申込時の記録（またはその日のメーター）を入れてください。", style = MaterialTheme.typography.bodySmall)
                 }
             }
             Field(

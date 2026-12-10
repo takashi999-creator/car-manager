@@ -30,6 +30,8 @@ data class Reminder(
     val dueDate: Long?,
     val kmLeft: Int? = null,
     val category: Category? = null,
+    /** 保険の距離：このペースだと契約距離を超えそう。 */
+    val paceOver: Boolean = false,
 ) {
     fun daysLeft(now: Long = System.currentTimeMillis()): Int? = dueDate?.let { daysBetween(now, it) }
 
@@ -64,7 +66,8 @@ fun computeReminders(data: AppData): List<Reminder> {
                     .filter { it.isNotBlank() }.joinToString(" ") + "　更新カードが届いたら差し替えを"
                 else -> if (last.place.isNotBlank()) "前回: ${last.place}" else ""
             }
-            val kmLeft = if (last.nextOdometer != null && odo != null) last.nextOdometer - odo else null
+            // 保険の距離は下で別のお知らせにする
+            val kmLeft = if (cat != Category.INSURANCE && last.nextOdometer != null && odo != null) last.nextOdometer - odo else null
             if (last.nextDate != null || kmLeft != null) {
                 out.add(
                     Reminder(
@@ -73,12 +76,33 @@ fun computeReminders(data: AppData): List<Reminder> {
                         title = "${car.displayName()}：$title",
                         detail = listOfNotNull(
                             last.nextDate?.let { "期限 ${fmtDate(it)}" },
-                            last.nextOdometer?.let { "目安 ${fmtNum(it)}km" },
+                            last.nextOdometer?.takeIf { cat != Category.INSURANCE }?.let { "目安 ${fmtNum(it)}km" },
                             where.ifBlank { null },
                         ).joinToString("／"),
                         dueDate = last.nextDate,
                         kmLeft = kmLeft,
                         category = cat,
+                    )
+                )
+            }
+        }
+        // 走行距離型の保険：契約の距離を超えないように
+        insuranceKm(data, car.id)?.let { ik ->
+            val left = ik.left
+            if (left != null && (left <= 1000 || ik.paceOver)) {
+                out.add(
+                    Reminder(
+                        key = "INSKM:${ik.rec.id}",
+                        carId = car.id,
+                        title = "${car.displayName()}：保険の契約距離",
+                        detail = listOfNotNull(
+                            "上限 ${fmtNum(ik.maxOdo)}km（契約時 ${fmtNum(ik.contractOdo)}km＋${fmtNum(ik.limitKm)}km）",
+                            ik.projected?.takeIf { ik.paceOver }?.let { "このペースだと満期までに約${fmtNum(it - ik.limitKm)}km超えそうです" },
+                        ).joinToString("／"),
+                        dueDate = null,
+                        kmLeft = left,
+                        category = Category.INSURANCE,
+                        paceOver = ik.paceOver,
                     )
                 )
             }
@@ -161,11 +185,15 @@ class ReminderWorker(context: Context, params: WorkerParameters) : Worker(contex
                 d != null && d in days -> "d$d"
                 d != null && d < 0 && d % 7 == 0 -> "over$d" // 期限切れは週1回
                 r.kmLeft != null && r.kmLeft <= 500 -> "km${if (r.kmLeft <= 0) 0 else 500}"
+                r.key.startsWith("INSKM") && r.kmLeft != null && r.kmLeft <= 1000 -> "km1000"
+                r.paceOver -> "pace"
                 else -> null
             } ?: continue
             val tag = "${r.key}|$trigger"
             if (tag in sent) continue
             val msg = when {
+                trigger == "pace" -> "今の走り方だと、満期までに契約の距離を超えそうです"
+                trigger.startsWith("km") && r.key.startsWith("INSKM") -> if (r.kmLeft!! <= 0) "契約の距離を${fmtNum(-r.kmLeft)}km超えています。保険会社に連絡してください" else "契約の距離まで、あと約${fmtNum(r.kmLeft)}kmです"
                 trigger.startsWith("km") -> if (r.kmLeft!! <= 0) "目安の距離を${fmtNum(-r.kmLeft)}km超えています" else "あと約${fmtNum(r.kmLeft)}kmです"
                 d!! < 0 -> "期限を${-d}日過ぎています"
                 d == 0 -> "今日が期限です"

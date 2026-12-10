@@ -121,7 +121,7 @@ const FIELDS = {
   AC_FILTER: { type: "タイプ", part: "品番" },
   WIPER: { position: "場所", kind: "交換", part: "品番" },
   INSPECTION: { kind: "種類", items: "内容" },
-  INSURANCE: { policyNo: "証券番号", phone: "事故受付", roadPhone: "ロードサービス", lawyerRider: "弁護士特約", vehicle: "車両保険", plan: "補償" },
+  INSURANCE: { policyNo: "証券番号", phone: "事故受付", roadPhone: "ロードサービス", lawyerRider: "弁護士特約", vehicle: "車両保険", plan: "補償", contractOdo: "契約時の距離(km)", limitKm: "契約距離(km)" },
   ETC: { mgmtNo: "車載器管理番号", etcType: "種類", maker: "メーカー・型番", serial: "シリアル", modelNo: "型式登録番号" },
   ETC_CARD: { kind: "種類", last4: "下4桁", holder: "名義", phone: "電話" },
   RESERVATION: { content: "内容", phone: "電話", done: "完了" },
@@ -170,16 +170,22 @@ function reminders() {
     for (const cat of MAINT) {
       const last = recordsOf(car.id, cat)[0];
       if (!last) continue;
-      const kmLeft = last.nextOdometer != null && odo != null ? last.nextOdometer - odo : null;
+      const kmLeft = cat !== "INSURANCE" && last.nextOdometer != null && odo != null ? last.nextOdometer - odo : null;
       if (last.nextDate == null && kmLeft == null) continue;
       const title = cat === "INSPECTION" ? `次回の${x(last, "kind") || "車検・点検"}` : cat === "INSURANCE" ? "自動車保険の満期" : cat === "ETC_CARD" ? "ETCカードの有効期限" : `${CAT[cat]}の交換`;
       const where = cat === "INSURANCE" ? (last.place || "保険会社未登録") : (last.place ? "前回: " + last.place : "");
       out.push({
         key: cat + ":" + last.id, carId: car.id, car: carName(car), title, cat,
-        detail: [last.nextDate != null ? "期限 " + fDate(last.nextDate) : null, last.nextOdometer != null ? `目安 ${fNum(last.nextOdometer)}km` : null, where || null].filter(Boolean).join("／"),
+        detail: [last.nextDate != null ? "期限 " + fDate(last.nextDate) : null, cat !== "INSURANCE" && last.nextOdometer != null ? `目安 ${fNum(last.nextOdometer)}km` : null, where || null].filter(Boolean).join("／"),
         due: last.nextDate, kmLeft,
       });
     }
+    const ik = insKm(car.id);
+    if (ik && ik.left != null && (ik.left <= 1000 || ik.paceOver)) out.push({
+      key: "INSKM:" + ik.rec.id, carId: car.id, car: carName(car), title: "保険の契約距離", cat: "INSURANCE", paceOver: ik.paceOver,
+      detail: [`上限 ${fNum(ik.maxOdo)}km（契約時 ${fNum(ik.start)}km＋${fNum(ik.limit)}km）`, ik.paceOver ? `このペースだと満期までに約${fNum(ik.projected - ik.limit)}km超えそうです` : null].filter(Boolean).join("／"),
+      due: null, kmLeft: ik.left,
+    });
     recordsOf(car.id, "RESERVATION").filter((r) => !flag(r, "done") && r.date > now - DAY).forEach((r) => out.push({
       key: "RES:" + r.id, carId: car.id, car: carName(car), title: "修理予約", cat: "RESERVATION",
       detail: [fDT(r.date), r.place, x(r, "content")].filter(Boolean).join("　"), due: r.date, kmLeft: null,
@@ -191,7 +197,7 @@ function reminders() {
   for (const r of out) {
     r.days = r.due != null ? daysBetween(now, r.due) : null;
     const d = r.days, k = r.kmLeft;
-    r.level = (d != null && d < 0) || (k != null && k <= 0) ? "over" : (d != null && d <= 30) || (k != null && k <= 1000) ? "soon" : "ok";
+    r.level = (d != null && d < 0) || (k != null && k <= 0) ? "over" : (d != null && d <= 30) || (k != null && k <= 1000) || r.paceOver ? "soon" : "ok";
     r.urg = Math.min(d ?? 1e9, k != null ? Math.floor(k / 50) : 1e9);
   }
   return out.sort((a, b) => a.urg - b.urg);
@@ -201,6 +207,40 @@ function badge(r) {
   if (r.days != null) p.push(r.days < 0 ? `${-r.days}日超過` : r.days === 0 ? "今日" : `あと${r.days}日`);
   if (r.kmLeft != null) p.push(r.kmLeft <= 0 ? `${fNum(-r.kmLeft)}km超過` : `あと${fNum(r.kmLeft)}km`);
   return p.join("・");
+}
+
+// ---------- 走行距離型の保険 ----------
+function insKm(carId) {
+  const r = recordsOf(carId, "INSURANCE")[0];
+  if (!r) return null;
+  const start = parseInt(String(x(r, "contractOdo")).replace(/\D/g, ""), 10);
+  const limit = parseInt(String(x(r, "limitKm")).replace(/\D/g, ""), 10);
+  if (!(start >= 0) || !(limit > 0)) return null;
+  const cur = latestOdo(carId);
+  const end = r.nextDate ?? (r.date + 365 * DAY);
+  const total = Math.max(end - r.date, DAY), elapsed = Math.min(Math.max(Date.now() - r.date, 0), total);
+  const projected = cur != null && elapsed >= 14 * DAY && cur > start ? Math.floor((cur - start) * total / elapsed) : null;
+  const lastRec = DATA.records.filter((q) => q.carId === carId && q.odometer != null).sort((a, b) => b.odometer - a.odometer)[0];
+  return { rec: r, start, limit, maxOdo: start + limit, cur, curDate: lastRec ? lastRec.date : null, projected,
+    left: cur != null ? start + limit - cur : null, used: cur != null ? Math.max(cur - start, 0) : null, paceOver: projected != null && projected > limit };
+}
+function insCard(carId) {
+  const ik = insKm(carId);
+  if (!ik) return "";
+  const col = ik.left != null && ik.left <= 0 ? "var(--warn)" : (ik.left != null && ik.left <= 1000) || ik.paceOver ? "var(--soon)" : "var(--ok)";
+  const pct = ik.used != null ? Math.min(100, Math.round(ik.used * 100 / ik.limit)) : 0;
+  return `<div class="card"><h3>🛡 保険の契約距離 <span class="muted">${esc(ik.rec.place)}</span></h3>
+    <div class="stats">
+      <div class="stat"><div class="k">契約時</div><div class="v">${fNum(ik.start)} km</div></div>
+      <div class="stat"><div class="k">超えてはいけない距離</div><div class="v" style="color:var(--warn)">${fNum(ik.maxOdo)} km</div></div>
+      <div class="stat"><div class="k">残り</div><div class="v" style="color:${col}">${ik.left == null ? "—" : ik.left <= 0 ? fNum(-ik.left) + " km 超過" : fNum(ik.left) + " km"}</div></div>
+      <div class="stat"><div class="k">今のメーター</div><div class="v">${ik.cur != null ? fNum(ik.cur) + " km" : "未記録"}</div></div>
+    </div>
+    <div style="background:#e6e9ee;border-radius:6px;height:10px;margin:10px 0 4px"><div style="width:${pct}%;height:10px;border-radius:6px;background:${col}"></div></div>
+    <div class="muted">契約 ${fNum(ik.limit)} km のうち ${ik.used != null ? fNum(ik.used) : "—"} km 走行（${pct}%）${ik.rec.nextDate ? "　満期 " + fDate(ik.rec.nextDate) : ""}${ik.curDate ? "　メーターは " + fDate(ik.curDate) + " の記録" : ""}</div>
+    ${ik.projected != null ? `<div style="margin-top:4px;${ik.paceOver ? "color:var(--soon);font-weight:700" : ""}">${ik.paceOver ? `⚠ 今のペースだと満期までに約 ${fNum(ik.projected)} km 走り、契約を約 ${fNum(ik.projected - ik.limit)} km 超えそうです` : `今のペースなら満期までに約 ${fNum(ik.projected)} km（契約内に収まりそう）`}</div>` : ""}
+    ${ik.left != null && ik.left <= 0 ? '<div style="color:var(--warn);font-weight:700;margin-top:4px">契約の距離を超えています。早めに保険会社へ連絡してください。</div>' : ""}
+  </div>`;
 }
 
 // ---------- 燃費（満タン法） ----------
@@ -372,6 +412,7 @@ function carView(car) {
         <div class="stat"><div class="k">整備・保険など合計</div><div class="v">${fYen(maintCost)}</div></div>
         <div class="stat"><div class="k">ガソリン代合計</div><div class="v">${fYen(fuelCost)}</div></div>
       </div></div></div></div>`;
+  h += insCard(id);
   const cats = ORDER.filter((c) => c !== "ACCIDENT" && c !== "FUEL");
   const withRecs = cats.filter((c) => recordsOf(id, c).length);
   const empty = cats.filter((c) => !recordsOf(id, c).length);

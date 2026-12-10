@@ -21,7 +21,9 @@ enum class Category(val label: String, val defaultMonths: Int, val defaultKm: In
     REPAIR("修理", 0, 0),
     BREAKDOWN("故障", 0, 0),
     ACCIDENT("事故", 0, 0),
-    FUEL("給油・燃費", 0, 0);
+    FUEL("給油・燃費", 0, 0),
+    /** 走行距離だけのメモ（保険の距離チェック用）。 */
+    ODO("走行距離メモ", 0, 0);
 
     companion object {
         fun of(name: String): Category = entries.firstOrNull { it.name == name } ?: REPAIR
@@ -225,6 +227,38 @@ data class AppData(
             return AppData(cars, recs, Settings.from(o.optJSONObject("settings")))
         }
     }
+}
+
+// ---------- 走行距離型の自動車保険 ----------
+
+data class InsuranceKm(
+    val rec: Rec,
+    val contractOdo: Int,
+    val limitKm: Int,
+    val maxOdo: Int,
+    val current: Int?,
+    val currentDate: Long?,
+    /** 満期までのペースで走ったときの、契約期間中の予想走行距離。 */
+    val projected: Int?,
+) {
+    val used get() = current?.let { (it - contractOdo).coerceAtLeast(0) }
+    val left get() = current?.let { maxOdo - it }
+    val paceOver get() = projected != null && projected > limitKm
+}
+
+/** いちばん新しい保険の記録に契約距離が入っていれば、距離の状況を返す。 */
+fun insuranceKm(data: AppData, carId: String): InsuranceKm? {
+    val r = data.recordsOf(carId, Category.INSURANCE).firstOrNull() ?: return null
+    val start = parseIntLoose(r.x("contractOdo")) ?: return null
+    val limit = parseIntLoose(r.x("limitKm"))?.takeIf { it > 0 } ?: return null
+    val latest = data.records.filter { it.carId == carId && it.odometer != null }.maxByOrNull { it.odometer!! }
+    val cur = data.latestOdometer(carId)
+    val now = System.currentTimeMillis()
+    val end = r.nextDate ?: addYears(r.date, 1)
+    val total = (end - r.date).coerceAtLeast(DAY)
+    val elapsed = (now - r.date).coerceIn(0, total)
+    val projected = if (cur != null && elapsed >= 14 * DAY && cur > start) ((cur - start).toDouble() * total / elapsed).toInt() else null
+    return InsuranceKm(r, start, limit, start + limit, cur, latest?.date, projected)
 }
 
 fun newId(): String = UUID.randomUUID().toString()

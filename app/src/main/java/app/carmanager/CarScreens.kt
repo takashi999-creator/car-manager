@@ -97,7 +97,7 @@ fun ReminderRow(r: Reminder, onClick: () -> Unit) {
     val k = r.kmLeft
     val color = when {
         (d != null && d < 0) || (k != null && k <= 0) -> Warn
-        (d != null && d <= 30) || (k != null && k <= 1000) -> Soon
+        (d != null && d <= 30) || (k != null && k <= 1000) || r.paceOver -> Soon
         else -> Ok
     }
     val badge = listOfNotNull(
@@ -188,7 +188,7 @@ fun CarTabs(cars: List<Car>, selId: String, reminders: List<Reminder>, onSelect:
         cars.forEach { car ->
             val n = reminders.count { r ->
                 val d = r.daysLeft(); val k = r.kmLeft
-                r.carId == car.id && ((d != null && d <= 30) || (k != null && k <= 1000))
+                r.carId == car.id && ((d != null && d <= 30) || (k != null && k <= 1000) || r.paceOver)
             }
             Tab(selected = car.id == selId, onClick = { onSelect(car.id) }, text = {
                 BadgedBox(badge = { if (n > 0) Badge { Text("$n") } }) {
@@ -368,6 +368,7 @@ fun LazyListScope.carDashboard(nav: Navigator, data: AppData, carId: String) {
         item(key = "nexttitle-$carId") { SectionTitle("次の予定") }
         items(reminders, key = { it.key }) { r -> ReminderRow(r) { r.category?.let { nav.go(Nav.RecList(carId, it)) } } }
     }
+    insuranceKm(data, carId)?.let { ik -> item(key = "inskm-$carId") { InsuranceKmCard(ik, carId) } }
     item(key = "rectitle-$carId") { SectionTitle("記録") }
     items(TILE_ORDER, key = { "tile-$carId-${it.name}" }) { cat ->
         val recs = data.recordsOf(carId, cat)
