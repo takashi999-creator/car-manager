@@ -63,9 +63,16 @@ data class Car(
     val comments: List<Comment> = emptyList(),
     /** 手放したときの走行距離。 */
     val endOdometer: Int? = null,
+    /** 車検証の記載事項（QR読み取り・手入力）。 */
+    val shaken: Map<String, String> = emptyMap(),
+    /** 車検証（券面）の写真。 */
+    val shakenPhotos: List<String> = emptyList(),
 ) {
     /** 表紙を含むすべての写真。 */
     fun allPhotos(): List<String> = (listOfNotNull(photo) + photos).distinct()
+
+    /** 削除時に消すファイル（思い出の写真＋車検証の写真）。 */
+    fun allFiles(): List<String> = (allPhotos() + shakenPhotos).distinct()
 
     fun displayName() = name.ifBlank { listOf(maker, model).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "名前のない車" } }
 
@@ -78,6 +85,8 @@ data class Car(
         .put("photos", JSONArray(photos))
         .put("comments", JSONArray().also { a -> comments.forEach { a.put(it.toJson()) } })
         .putOpt("endOdometer", endOdometer)
+        .put("shaken", JSONObject().also { o -> shaken.forEach { (k, v) -> o.put(k, v) } })
+        .put("shakenPhotos", JSONArray(shakenPhotos))
 
     companion object {
         fun from(o: JSONObject) = Car(
@@ -97,6 +106,8 @@ data class Car(
             photos = o.optJSONArray("photos")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList(),
             comments = o.optJSONArray("comments")?.let { a -> (0 until a.length()).map { Comment.from(a.getJSONObject(it)) } } ?: emptyList(),
             endOdometer = o.optIntOrNull("endOdometer"),
+            shaken = o.optJSONObject("shaken")?.let { j -> j.keys().asSequence().associateWith { j.optString(it) } } ?: emptyMap(),
+            shakenPhotos = o.optJSONArray("shakenPhotos")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList(),
         )
     }
 }

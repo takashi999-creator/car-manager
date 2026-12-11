@@ -209,6 +209,20 @@ function badge(r) {
   return p.join("・");
 }
 
+// ---------- 車検証 ----------
+const SHAKEN = [["plate","自動車登録番号"],["expiry","有効期間の満了する日"],["carName","車名"],["model","型式"],["chassis","車台番号"],["engine","原動機の型式"],
+  ["typeNo","型式指定・類別区分番号"],["firstReg","初度登録年月"],["madeDate","保安基準適用年月日"],["fuel","燃料の種類"],["displacement","総排気量"],["drive","駆動方式"],
+  ["kind","自動車の種別"],["use","用途"],["privateUse","自家用・事業用"],["body","車体の形状"],["capacity","乗車定員"],["maxLoad","最大積載量"],["weight","車両重量"],
+  ["grossWeight","車両総重量"],["length","長さ"],["width","幅"],["height","高さ"],["axleFF","前前軸重"],["axleFR","前後軸重"],["axleRF","後前軸重"],["axleRR","後後軸重"],
+  ["noise","騒音規制"],["closeNoise","近接排気騒音規制値"],["user","使用者"],["issued","交付年月日"],["note","備考"]];
+function shakenCard(car) {
+  const sk = car.shaken || {};
+  const rows = SHAKEN.filter(([k]) => sk[k]);
+  if (!rows.length) return "";
+  return `<div class="card"><h3>📄 車検証</h3><div class="kv" style="grid-template-columns:200px 1fr">${rows.map(([k, l]) => `<div>${l}</div><div>${esc(sk[k])}</div>`).join("")}</div>
+    ${(car.shakenPhotos || []).length ? `<div class="muted" style="margin-top:6px">車検証の写真 ${car.shakenPhotos.length}枚はスマホに保存されています</div>` : ""}</div>`;
+}
+
 // ---------- 走行距離型の保険 ----------
 function insKm(carId) {
   const r = recordsOf(carId, "INSURANCE")[0];
@@ -412,6 +426,7 @@ function carView(car) {
         <div class="stat"><div class="k">整備・保険など合計</div><div class="v">${fYen(maintCost)}</div></div>
         <div class="stat"><div class="k">ガソリン代合計</div><div class="v">${fYen(fuelCost)}</div></div>
       </div></div></div></div>`;
+  h += shakenCard(car);
   h += insCard(id);
   const cats = ORDER.filter((c) => c !== "ACCIDENT" && c !== "FUEL");
   const withRecs = cats.filter((c) => recordsOf(id, c).length);
