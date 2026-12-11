@@ -6,6 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -122,11 +124,11 @@ fun ShakenScreen(nav: Navigator, carId: String) {
         }
     }
 
-    fun handle(b: Bitmap?) {
-        if (b == null) { Toast.makeText(ctx, "画像を読み込めませんでした", Toast.LENGTH_SHORT).show(); return }
+    fun handleAll(pages: List<Bitmap>) {
+        if (pages.isEmpty()) { Toast.makeText(ctx, "画像を読み込めませんでした", Toast.LENGTH_SHORT).show(); return }
         busy = true
         scope.launch {
-            val results = withContext(Dispatchers.Default) { decodeBitmap(b) }
+            val results = withContext(Dispatchers.Default) { pages.flatMap { decodeBitmap(it) } }
             val before = collector.completed.size
             val added = collector.add(results)
             applyCompleted()
@@ -152,6 +154,8 @@ fun ShakenScreen(nav: Navigator, carId: String) {
         }
     }
 
+    fun handle(b: Bitmap?) = handleAll(listOfNotNull(b))
+
     val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val f = pending
         val isCard = pendingIsCard
@@ -164,11 +168,26 @@ fun ShakenScreen(nav: Navigator, carId: String) {
             f.delete(); handle(b)
         }
     }
-    val pickQr = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch { handle(withContext(Dispatchers.IO) { PhotoFx.loadUri(ctx, uri, 3200) }) }
+    // 画像でもPDFでも選べる
+    val pickQr = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        if (PdfUtil.isPdfUri(ctx, uri)) {
+            scope.launch {
+                val name = withContext(Dispatchers.IO) { PdfUtil.importPdf(ctx, uri) }
+                if (name == null) { Toast.makeText(ctx, "PDFを読み込めませんでした", Toast.LENGTH_SHORT).show(); return@launch }
+                // 読み取りに使ったPDFも、車検証の書類として保存しておく
+                update { c -> c.copy(shakenPhotos = c.shakenPhotos + name) }
+                val pages = withContext(Dispatchers.IO) { PdfUtil.render(Media.file(ctx, name)) }
+                if (pages == null) Toast.makeText(ctx, "このPDFは開けませんでした（パスワード付きなど）", Toast.LENGTH_LONG).show()
+                else handleAll(pages)
+            }
+        } else scope.launch { handle(withContext(Dispatchers.IO) { PhotoFx.loadUri(ctx, uri, 3200) }) }
     }
-    val pickCard = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) Media.importUri(ctx, uri)?.let { a -> update { c -> c.copy(shakenPhotos = c.shakenPhotos + a.path) } }
+    val pickCard = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val name = if (PdfUtil.isPdfUri(ctx, uri)) PdfUtil.importPdf(ctx, uri) else Media.importUri(ctx, uri)?.path
+        if (name != null) update { c -> c.copy(shakenPhotos = c.shakenPhotos + name) }
+        else Toast.makeText(ctx, "読み込めませんでした", Toast.LENGTH_SHORT).show()
     }
     fun shoot(card: Boolean) {
         val f = Media.newFile(ctx, "jpg"); pending = f; pendingIsCard = card
@@ -240,8 +259,8 @@ fun ShakenScreen(nav: Navigator, carId: String) {
             Button(enabled = !busy, onClick = { shoot(false) }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(6.dp)); Text("QRコードを撮影して読み取る")
             }
-            OutlinedButton(enabled = !busy, onClick = { pickQr.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.fillMaxWidth()) {
-                Text("画像から読み取る（車検証閲覧アプリ・PDFのスクリーンショット）")
+            OutlinedButton(enabled = !busy, onClick = { pickQr.launch(arrayOf("image/*", "application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
+                Text("画像・PDFから読み取る（車検証閲覧アプリの画面、記録事項のPDFなど）")
             }
             if (busy) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.padding(4.dp)); Text("  読み取り中…") }
             if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
@@ -253,16 +272,18 @@ fun ShakenScreen(nav: Navigator, carId: String) {
             )
 
             // 券面の写真
-            SectionTitle("車検証の写真（${car.shakenPhotos.size}枚）")
+            SectionTitle("車検証の写真・PDF（${car.shakenPhotos.size}件）")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { shoot(true) }) { Icon(Icons.Default.CameraAlt, null); Spacer(Modifier.width(4.dp)); Text("撮る") }
-                OutlinedButton(onClick = { pickCard.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                    Icon(Icons.Default.PhotoLibrary, null); Spacer(Modifier.width(4.dp)); Text("選ぶ")
+                OutlinedButton(onClick = { pickCard.launch(arrayOf("image/*", "application/pdf")) }) {
+                    Icon(Icons.Default.PhotoLibrary, null); Spacer(Modifier.width(4.dp)); Text("画像・PDFを選ぶ")
                 }
             }
             if (car.shakenPhotos.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(car.shakenPhotos, key = { it }) { p -> Thumb(Attachment(p, MediaType.PHOTO), 110) { selectedPhoto = p } }
+                    items(car.shakenPhotos, key = { it }) { p ->
+                        if (PdfUtil.isPdf(p)) PdfThumb(p, 110) { selectedPhoto = p } else Thumb(Attachment(p, MediaType.PHOTO), 110) { selectedPhoto = p }
+                    }
                 }
             }
 
@@ -282,11 +303,18 @@ fun ShakenScreen(nav: Navigator, carId: String) {
     selectedPhoto?.let { p ->
         AlertDialog(
             onDismissRequest = { selectedPhoto = null },
-            title = { Text("車検証の写真") },
+            title = { Text(if (PdfUtil.isPdf(p)) "車検証のPDF" else "車検証の写真") },
             text = {
                 Column {
-                    TextButton(onClick = { Media.open(ctx, Attachment(p, MediaType.PHOTO)); selectedPhoto = null }) { Text("大きく表示する") }
-                    TextButton(onClick = { pending = null; selectedPhoto = null; scope.launch { handle(withContext(Dispatchers.IO) { PhotoFx.loadFile(Media.file(ctx, p), 3200) }) } }) { Text("この写真のQRコードを読み取る") }
+                    TextButton(onClick = {
+                        if (PdfUtil.isPdf(p)) PdfUtil.open(ctx, p) else Media.open(ctx, Attachment(p, MediaType.PHOTO)); selectedPhoto = null
+                    }) { Text("大きく表示する") }
+                    TextButton(onClick = { pending = null; selectedPhoto = null; scope.launch {
+                        if (PdfUtil.isPdf(p)) {
+                            val pages = withContext(Dispatchers.IO) { PdfUtil.render(Media.file(ctx, p)) }
+                            if (pages == null) Toast.makeText(ctx, "このPDFは開けませんでした", Toast.LENGTH_SHORT).show() else handleAll(pages)
+                        } else handle(withContext(Dispatchers.IO) { PhotoFx.loadFile(Media.file(ctx, p), 3200) })
+                    } }) { Text("ここに写っているQRコードを読み取る") }
                     TextButton(onClick = {
                         update { c -> c.copy(shakenPhotos = c.shakenPhotos - p) }; Media.deletePath(ctx, p); selectedPhoto = null
                     }) { Text("この写真を削除", color = Warn) }
@@ -344,5 +372,68 @@ fun ShakenEntry(car: Car, onClick: () -> Unit) {
                 )
             }
         }
+    }
+}
+
+/** 車検証のPDF（自動車検査証記録事項など）の保存・表示・ページ画像化。 */
+object PdfUtil {
+    fun isPdf(name: String) = name.lowercase(Locale.ROOT).endsWith(".pdf")
+
+    fun isPdfUri(context: android.content.Context, uri: android.net.Uri): Boolean =
+        context.contentResolver.getType(uri) == "application/pdf" || uri.toString().lowercase(Locale.ROOT).endsWith(".pdf")
+
+    /** アプリ内にコピーしてファイル名を返す。 */
+    fun importPdf(context: android.content.Context, uri: android.net.Uri): String? = try {
+        val f = Media.newFile(context, "pdf")
+        context.contentResolver.openInputStream(uri)?.use { input -> f.outputStream().use { input.copyTo(it) } }
+        if (f.length() > 0) f.name else { f.delete(); null }
+    } catch (e: Exception) {
+        null
+    }
+
+    /** ページを画像にする（QR読み取り・サムネイル用）。開けないPDFは null。 */
+    fun render(f: File, maxPages: Int = 4, width: Int = 2400): List<Bitmap>? = try {
+        android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            android.graphics.pdf.PdfRenderer(pfd).use { r ->
+                (0 until minOf(r.pageCount, maxPages)).map { i ->
+                    r.openPage(i).use { page ->
+                        val h = (width.toLong() * page.height / page.width.coerceAtLeast(1)).toInt().coerceAtLeast(1)
+                        val bmp = Bitmap.createBitmap(width, h, Bitmap.Config.ARGB_8888)
+                        bmp.eraseColor(android.graphics.Color.WHITE) // PDFの背景は透明なので白で塗る
+                        page.render(bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        bmp
+                    }
+                }
+            }
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    fun open(context: android.content.Context, name: String) {
+        val i = android.content.Intent(android.content.Intent.ACTION_VIEW)
+            .setDataAndType(Media.uriOf(context, Media.file(context, name)), "application/pdf")
+            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try { context.startActivity(i) } catch (e: Exception) {
+            Toast.makeText(context, "PDFを開けるアプリがありません", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+/** PDFの1ページ目の小さい画像。 */
+@Composable
+fun PdfThumb(name: String, sizeDp: Int, onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    val bmp by androidx.compose.runtime.produceState<Bitmap?>(null, name) {
+        value = withContext(Dispatchers.IO) { PdfUtil.render(Media.file(ctx, name), maxPages = 1, width = sizeDp * 3)?.firstOrNull() }
+    }
+    Box(
+        Modifier.width(sizeDp.dp).height(sizeDp.dp).border(1.dp, Color(0xFFCCCCCC), RoundedCornerShape(8.dp)).clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        val b = bmp
+        if (b != null) androidx.compose.foundation.Image(b.asImageBitmap(), "PDF", contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize())
+        Text("PDF", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).background(Color(0xFFD32F2F), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp))
     }
 }
