@@ -368,6 +368,7 @@ fun LazyListScope.carDashboard(nav: Navigator, data: AppData, carId: String) {
         item(key = "nexttitle-$carId") { SectionTitle("次の予定") }
         items(reminders, key = { it.key }) { r -> ReminderRow(r) { r.category?.let { nav.go(Nav.RecList(carId, it)) } } }
     }
+    item(key = "specs-$carId") { SpecEntry(car) { nav.go(Nav.Specs(carId)) } }
     item(key = "shaken-$carId") { ShakenEntry(car) { nav.go(Nav.Shaken(carId)) } }
     insuranceKm(data, carId)?.let { ik -> item(key = "inskm-$carId") { InsuranceKmCard(ik, carId) } }
     item(key = "rectitle-$carId") { SectionTitle("記録") }

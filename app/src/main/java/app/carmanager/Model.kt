@@ -67,6 +67,10 @@ data class Car(
     val shaken: Map<String, String> = emptyMap(),
     /** 車検証（券面）の写真。 */
     val shakenPhotos: List<String> = emptyList(),
+    /** 車両情報（スペックメモ）：決まった項目。 */
+    val specs: Map<String, String> = emptyMap(),
+    /** 車両情報：自分で追加した項目（名前と内容）。 */
+    val customSpecs: List<Pair<String, String>> = emptyList(),
 ) {
     /** 表紙を含むすべての写真。 */
     fun allPhotos(): List<String> = (listOfNotNull(photo) + photos).distinct()
@@ -87,6 +91,8 @@ data class Car(
         .putOpt("endOdometer", endOdometer)
         .put("shaken", JSONObject().also { o -> shaken.forEach { (k, v) -> o.put(k, v) } })
         .put("shakenPhotos", JSONArray(shakenPhotos))
+        .put("specs", JSONObject().also { o -> specs.forEach { (k, v) -> o.put(k, v) } })
+        .put("customSpecs", JSONArray().also { a -> customSpecs.forEach { (l, v) -> a.put(JSONObject().put("label", l).put("value", v)) } })
 
     companion object {
         fun from(o: JSONObject) = Car(
@@ -107,6 +113,10 @@ data class Car(
             comments = o.optJSONArray("comments")?.let { a -> (0 until a.length()).map { Comment.from(a.getJSONObject(it)) } } ?: emptyList(),
             endOdometer = o.optIntOrNull("endOdometer"),
             shaken = o.optJSONObject("shaken")?.let { j -> j.keys().asSequence().associateWith { j.optString(it) } } ?: emptyMap(),
+            specs = o.optJSONObject("specs")?.let { j -> j.keys().asSequence().associateWith { j.optString(it) } } ?: emptyMap(),
+            customSpecs = o.optJSONArray("customSpecs")?.let { a ->
+                (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { it.optString("label") to it.optString("value") } }
+            } ?: emptyList(),
             shakenPhotos = o.optJSONArray("shakenPhotos")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList(),
         )
     }

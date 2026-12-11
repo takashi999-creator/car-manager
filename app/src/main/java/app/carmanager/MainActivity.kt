@@ -21,6 +21,7 @@ sealed interface Nav {
     data class Memory(val carId: String) : Nav
     data class Studio(val carId: String?) : Nav
     data class Shaken(val carId: String) : Nav
+    data class Specs(val carId: String) : Nav
     data class CarDetail(val carId: String) : Nav
     data class RecList(val carId: String, val cat: Category) : Nav
     data class RecEdit(val carId: String, val cat: Category, val recId: String?) : Nav
@@ -69,6 +70,7 @@ private fun Route(nav: Navigator, s: Nav) {
         is Nav.Memory -> MemoryScreen(nav, s.carId)
         is Nav.Studio -> StudioScreen(nav, s.carId)
         is Nav.Shaken -> ShakenScreen(nav, s.carId)
+        is Nav.Specs -> SpecScreen(nav, s.carId)
         is Nav.CarDetail -> CarDetailScreen(nav, s.carId)
         is Nav.RecList -> RecListScreen(nav, s.carId, s.cat)
         is Nav.RecEdit -> RecEditScreen(nav, s.carId, s.cat, s.recId)

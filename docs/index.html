@@ -209,6 +209,24 @@ function badge(r) {
   return p.join("・");
 }
 
+// ---------- 車両情報（スペックメモ） ----------
+const SPEC_GROUPS = [
+  ["🛞 ホイール・タイヤ", [["pcd","PCD・穴数"],["hub","ハブ径"],["nut","ナット・ボルト"],["torque","締め付けトルク"],["wheel","純正ホイール"],["tire","タイヤサイズ"],["tireRear","タイヤサイズ（後）"],["pressure","空気圧（前／後）"],["winter","スタッドレス・冬用"]]],
+  ["🔋 バッテリー・電装", [["battery","バッテリー"],["headlight","ヘッドライト"],["fog","フォグランプ"],["bulbs","その他の電球"],["keyBattery","キーの電池"],["fuse","ヒューズ"]]],
+  ["🛢 オイル・液体", [["engineOil","エンジンオイル（粘度・規格）"],["engineOilBrand","エンジンオイル（銘柄）"],["engineOilQty","オイル量"],["oilFilter","オイルフィルター"],["atf","AT・CVTフルード"],["diff","デフオイル"],["transfer","トランスファーオイル"],["brakeFluid","ブレーキフルード"],["coolant","冷却水（LLC）"],["washer","ウォッシャー液"]]],
+  ["🔧 消耗品・部品", [["wiperDriver","ワイパー（運転席）"],["wiperPassenger","ワイパー（助手席）"],["wiperRear","ワイパー（リア）"],["airFilter","エアクリーナー"],["acFilter","エアコンフィルター"],["plug","スパークプラグ"],["padFront","ブレーキパッド（前）"],["padRear","ブレーキパッド・シュー（後）"],["belt","ベルト類"]]],
+  ["📝 その他", [["fuelTank","燃料タンク容量・油種"],["fuelSide","給油口の位置"],["dimensions","全長・全幅・全高"],["color","カラー・カラーコード"],["grade","グレード・型式"],["jack","ジャッキアップポイント・工具"]]],
+];
+function specCard(car) {
+  const sp = car.specs || {}, custom = (car.customSpecs || []).filter((c) => c.label || c.value);
+  const groups = SPEC_GROUPS.map(([t, f]) => [t, f.filter(([k]) => sp[k])]).filter(([, f]) => f.length);
+  if (!groups.length && !custom.length) return "";
+  const block = (title, rows) => `<div><div style="font-weight:700;color:var(--brand);margin-bottom:4px">${title}</div><div class="kv" style="grid-template-columns:170px 1fr">${rows.map(([l, v]) => `<div>${esc(l)}</div><div>${esc(v)}</div>`).join("")}</div></div>`;
+  const parts = groups.map(([t, f]) => block(t, f.map(([k, l]) => [l, sp[k]])));
+  if (custom.length) parts.push(block("📝 自分で追加した項目", custom.map((c) => [c.label, c.value])));
+  return `<div class="card"><h3>🔧 車両情報</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:14px 24px">${parts.join("")}</div></div>`;
+}
+
 // ---------- 車検証 ----------
 const SHAKEN = [["plate","自動車登録番号"],["expiry","有効期間の満了する日"],["carName","車名"],["model","型式"],["chassis","車台番号"],["engine","原動機の型式"],
   ["typeNo","型式指定・類別区分番号"],["firstReg","初度登録年月"],["madeDate","保安基準適用年月日"],["fuel","燃料の種類"],["displacement","総排気量"],["drive","駆動方式"],
@@ -426,6 +444,7 @@ function carView(car) {
         <div class="stat"><div class="k">整備・保険など合計</div><div class="v">${fYen(maintCost)}</div></div>
         <div class="stat"><div class="k">ガソリン代合計</div><div class="v">${fYen(fuelCost)}</div></div>
       </div></div></div></div>`;
+  h += specCard(car);
   h += shakenCard(car);
   h += insCard(id);
   const cats = ORDER.filter((c) => c !== "ACCIDENT" && c !== "FUEL");
