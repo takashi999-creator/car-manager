@@ -12,8 +12,8 @@ android {
         applicationId = "app.carmanager"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.8.0"
+        versionCode = 11
+        versionName = "1.9.0"
     }
 
     // テスト用の固定署名鍵（上書きインストールできるようにするため）。配布用の鍵ではありません。
@@ -67,5 +67,8 @@ dependencies {
 
     // 車検証のQRコード（分割QR）の読み取り
     implementation("com.google.zxing:core:3.5.3")
+
+    // 注意ポイントの地図（OpenStreetMap・APIキー不要）
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

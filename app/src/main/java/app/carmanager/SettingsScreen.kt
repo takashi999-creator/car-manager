@@ -43,6 +43,18 @@ fun SettingsScreen(nav: Navigator) {
             Toast.makeText(ctx, "保存できませんでした", Toast.LENGTH_SHORT).show()
         }
     }
+    val mergeFromPc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val text = try { ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } } catch (e: Exception) { null }
+            val r = text?.let { Store.mergeJson(it) }
+            Toast.makeText(
+                ctx,
+                if (r == null) "読み込めませんでした。PC版で保存した .json ファイルを選んでください"
+                else "取り込みました（追加 ${r.added}件・更新 ${r.updated}件・削除 ${r.removed}件）",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val text = try { ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } } catch (e: Exception) { null }
@@ -96,9 +108,13 @@ fun SettingsScreen(nav: Navigator) {
             }) { Text("AIの設定を保存") }
 
             SectionTitle("PCで見る")
-            Text("記録をファイルにしてPCへ送ります（Googleドライブ・メール・LINEなど）。PCでは下のページを開き、届いたファイルを読み込むと、期限のアラート付きで一覧できます。記録を更新したら、もう一度送ってください。", style = MaterialTheme.typography.bodySmall)
+            Text("記録をファイルにしてPCへ送ります（Googleドライブ・メール・LINEなど）。PCでは下のページを開き、届いたファイルを読み込むと、期限のアラート付きで一覧・入力できます。", style = MaterialTheme.typography.bodySmall)
             Button(onClick = { PcShare.share(ctx) }, modifier = Modifier.fillMaxWidth()) { Text("PCへ共有") }
             Text("PC用ページ：${PcShare.VIEWER_URL}", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = { mergeFromPc.launch(arrayOf("application/json", "text/plain", "*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                Text("PCで編集したデータを取り込む")
+            }
+            Text("PC版で「スマホへ送るファイルを保存」したファイルを選びます。スマホとPCの両方で変更していても、項目ごとに新しい方を残して統合します（写真・動画はスマホのものがそのまま残ります）。", style = MaterialTheme.typography.bodySmall)
 
             SectionTitle("バックアップ")
             Text("機種変更や再インストールに備えて、記録をファイルに保存できます（写真・動画・録音はファイルに含まれません）。", style = MaterialTheme.typography.bodySmall)

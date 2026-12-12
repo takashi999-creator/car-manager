@@ -168,6 +168,7 @@ fun HomeScreen(nav: Navigator) {
                 } else {
                     carDashboard(nav, data, selId)
                 }
+                item { PointsEntry { nav.go(Nav.Points) } }
                 item {
                     OutlinedButton(onClick = { nav.go(Nav.Memories) }, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
                         Icon(Icons.Default.Favorite, null, tint = Color(0xFFD81B60)); Spacer(Modifier.width(6.dp))

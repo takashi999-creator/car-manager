@@ -71,6 +71,8 @@ data class Car(
     val specs: Map<String, String> = emptyMap(),
     /** 車両情報：自分で追加した項目（名前と内容）。 */
     val customSpecs: List<Pair<String, String>> = emptyList(),
+    /** 最後に変更した時刻（PCとの統合で新しい方を残すため）。 */
+    val updatedAt: Long = 0,
 ) {
     /** 表紙を含むすべての写真。 */
     fun allPhotos(): List<String> = (listOfNotNull(photo) + photos).distinct()
@@ -91,6 +93,7 @@ data class Car(
         .putOpt("endOdometer", endOdometer)
         .put("shaken", JSONObject().also { o -> shaken.forEach { (k, v) -> o.put(k, v) } })
         .put("shakenPhotos", JSONArray(shakenPhotos))
+        .put("updatedAt", updatedAt)
         .put("specs", JSONObject().also { o -> specs.forEach { (k, v) -> o.put(k, v) } })
         .put("customSpecs", JSONArray().also { a -> customSpecs.forEach { (l, v) -> a.put(JSONObject().put("label", l).put("value", v)) } })
 
@@ -113,6 +116,7 @@ data class Car(
             comments = o.optJSONArray("comments")?.let { a -> (0 until a.length()).map { Comment.from(a.getJSONObject(it)) } } ?: emptyList(),
             endOdometer = o.optIntOrNull("endOdometer"),
             shaken = o.optJSONObject("shaken")?.let { j -> j.keys().asSequence().associateWith { j.optString(it) } } ?: emptyMap(),
+            updatedAt = o.optLong("updatedAt", 0),
             specs = o.optJSONObject("specs")?.let { j -> j.keys().asSequence().associateWith { j.optString(it) } } ?: emptyMap(),
             customSpecs = o.optJSONArray("customSpecs")?.let { a ->
                 (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { it.optString("label") to it.optString("value") } }
@@ -144,6 +148,7 @@ data class Rec(
     val attachments: List<Attachment> = emptyList(),
     val nextDate: Long? = null,
     val nextOdometer: Int? = null,
+    val updatedAt: Long = 0,
 ) {
     fun x(key: String) = extras[key].orEmpty()
     fun flag(key: String) = extras[key] == "true"
@@ -158,6 +163,7 @@ data class Rec(
             .put("date", date).putOpt("odometer", odometer).put("place", place)
             .putOpt("cost", cost).put("memo", memo).put("extras", ex).put("attachments", att)
             .putOpt("nextDate", nextDate).putOpt("nextOdometer", nextOdometer)
+            .put("updatedAt", updatedAt)
     }
 
     companion object {
@@ -179,6 +185,7 @@ data class Rec(
                 attachments = att,
                 nextDate = o.optLongOrNull("nextDate"),
                 nextOdometer = o.optIntOrNull("nextOdometer"),
+                updatedAt = o.optLong("updatedAt", 0),
             )
         }
     }
@@ -191,12 +198,14 @@ data class Settings(
     val aiModel: String = AiApi.DEFAULT_MODEL,
     val notifyDays: List<Int> = listOf(30, 7, 1, 0),
     val selectedCarId: String? = null,
+    val updatedAt: Long = 0,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .putOpt("licenseExpiry", licenseExpiry).put("licenseColor", licenseColor)
         .put("apiKey", apiKey).put("aiModel", aiModel)
         .put("notifyDays", JSONArray(notifyDays))
         .putOpt("selectedCarId", selectedCarId)
+        .put("updatedAt", updatedAt)
 
     companion object {
         fun from(o: JSONObject?): Settings {
@@ -211,6 +220,7 @@ data class Settings(
                 aiModel = o.optString("aiModel").takeIf { it.isNotBlank() && !it.startsWith("claude") } ?: AiApi.DEFAULT_MODEL,
                 notifyDays = if (days.isEmpty()) listOf(30, 7, 1, 0) else days,
                 selectedCarId = o.optStringOrNull("selectedCarId"),
+                updatedAt = o.optLong("updatedAt", 0),
             )
         }
     }
@@ -220,6 +230,10 @@ data class AppData(
     val cars: List<Car> = emptyList(),
     val records: List<Rec> = emptyList(),
     val settings: Settings = Settings(),
+    /** 注意ポイント（取締り・速度が変わる所など）。 */
+    val points: List<WatchPoint> = emptyList(),
+    /** 削除したもののID → 削除した時刻（PCとの統合で消したものが復活しないように）。 */
+    val deleted: Map<String, Long> = emptyMap(),
 ) {
     fun car(id: String) = cars.firstOrNull { it.id == id }
     fun rec(id: String) = records.firstOrNull { it.id == id }
@@ -236,7 +250,10 @@ data class AppData(
     fun toJson(): JSONObject {
         val c = JSONArray(); cars.forEach { c.put(it.toJson()) }
         val r = JSONArray(); records.forEach { r.put(it.toJson()) }
-        return JSONObject().put("version", 1).put("cars", c).put("records", r).put("settings", settings.toJson())
+        val p = JSONArray(); points.forEach { p.put(it.toJson()) }
+        val d = JSONObject(); deleted.forEach { (k, v) -> d.put(k, v) }
+        return JSONObject().put("version", 2).put("cars", c).put("records", r).put("settings", settings.toJson())
+            .put("points", p).put("deleted", d)
     }
 
     companion object {
@@ -245,9 +262,87 @@ data class AppData(
             o.optJSONArray("cars")?.let { a -> for (i in 0 until a.length()) cars.add(Car.from(a.getJSONObject(i))) }
             val recs = mutableListOf<Rec>()
             o.optJSONArray("records")?.let { a -> for (i in 0 until a.length()) recs.add(Rec.from(a.getJSONObject(i))) }
-            return AppData(cars, recs, Settings.from(o.optJSONObject("settings")))
+            val pts = mutableListOf<WatchPoint>()
+            o.optJSONArray("points")?.let { a -> for (i in 0 until a.length()) pts.add(WatchPoint.from(a.getJSONObject(i))) }
+            val del = o.optJSONObject("deleted")?.let { j -> j.keys().asSequence().associateWith { j.optLong(it) } } ?: emptyMap()
+            return AppData(cars, recs, Settings.from(o.optJSONObject("settings")), pts, del)
         }
     }
+}
+
+// ---------- 注意ポイント ----------
+
+/** 近づいたら知らせる場所。 */
+data class WatchPoint(
+    val id: String = newId(),
+    val name: String = "",
+    val lat: Double = 0.0,
+    val lon: Double = 0.0,
+    /** 知らせる距離（m）。 */
+    val radius: Int = 300,
+    val kind: String = "取締り",
+    val speedLimit: Int? = null,
+    val memo: String = "",
+    val enabled: Boolean = true,
+    val updatedAt: Long = 0,
+) {
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("lat", lat).put("lon", lon)
+        .put("radius", radius).put("kind", kind).putOpt("speedLimit", speedLimit).put("memo", memo)
+        .put("enabled", enabled).put("updatedAt", updatedAt)
+
+    companion object {
+        val KINDS = listOf("取締り", "オービス", "速度が変わる", "一時停止", "危ない所", "その他")
+
+        fun from(o: JSONObject) = WatchPoint(
+            id = o.optString("id", newId()), name = o.optString("name"),
+            lat = o.optDouble("lat", 0.0), lon = o.optDouble("lon", 0.0),
+            radius = o.optInt("radius", 300).coerceIn(50, 3000), kind = o.optString("kind").ifBlank { "その他" },
+            speedLimit = o.optIntOrNull("speedLimit"), memo = o.optString("memo"),
+            enabled = o.optBoolean("enabled", true), updatedAt = o.optLong("updatedAt", 0),
+        )
+    }
+}
+
+/** 2点間の距離（m）。 */
+fun distanceM(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+    val r = 6371000.0
+    val dLat = Math.toRadians(lat2 - lat1); val dLon = Math.toRadians(lon2 - lon1)
+    val a = Math.sin(dLat / 2).let { it * it } + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) * Math.sin(dLon / 2).let { it * it }
+    return 2 * r * Math.asin(Math.sqrt(a.coerceIn(0.0, 1.0)))
+}
+
+// ---------- PCとの統合 ----------
+
+data class MergeResult(val data: AppData, val added: Int, val updated: Int, val removed: Int, val removedRecs: List<Rec>, val removedCars: List<Car>)
+
+/**
+ * 2つのデータを統合する。同じIDは「最後に変更した方」を残し、
+ * どちらかで削除したもの（削除時刻が変更時刻より新しい）は消す。
+ */
+fun merge(local: AppData, other: AppData): MergeResult {
+    val deleted = (local.deleted.keys + other.deleted.keys).associateWith { maxOf(local.deleted[it] ?: 0, other.deleted[it] ?: 0) }
+    var added = 0; var updated = 0
+    fun <T> mergeList(a: List<T>, b: List<T>, id: (T) -> String, time: (T) -> Long): List<T> {
+        val map = LinkedHashMap<String, T>()
+        a.forEach { map[id(it)] = it }
+        b.forEach { x ->
+            val cur = map[id(x)]
+            if (cur == null) { map[id(x)] = x; added++ }
+            else if (time(x) > time(cur)) { map[id(x)] = x; updated++ }
+        }
+        return map.values.filter { x -> deleted[id(x)]?.let { it < time(x) } ?: true }
+    }
+    val cars = mergeList(local.cars, other.cars, { it.id }, { it.updatedAt })
+    val recs = mergeList(local.records, other.records, { it.id }, { it.updatedAt }).filter { r -> cars.any { it.id == r.carId } }
+    val pts = mergeList(local.points, other.points, { it.id }, { it.updatedAt })
+    // 設定は新しい方。ただしAPIキー・選択中の車はこのスマホのもの
+    val st = if (other.settings.updatedAt > local.settings.updatedAt)
+        other.settings.copy(apiKey = local.settings.apiKey, aiModel = local.settings.aiModel, selectedCarId = local.settings.selectedCarId)
+    else local.settings
+    val removedRecs = local.records.filter { l -> recs.none { it.id == l.id } }
+    val removedCars = local.cars.filter { l -> cars.none { it.id == l.id } }
+    val removed = removedRecs.size + removedCars.size + local.points.count { l -> pts.none { it.id == l.id } }
+    return MergeResult(AppData(cars, recs, st, pts, deleted), added, updated, removed, removedRecs, removedCars)
 }
 
 // ---------- 走行距離型の自動車保険 ----------

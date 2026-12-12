@@ -44,7 +44,13 @@ object Store {
         if (!tmp.renameTo(f)) { f.writeText(tmp.readText()); tmp.delete() }
     }
 
-    fun upsertCar(car: Car) {
+    private fun now() = System.currentTimeMillis()
+
+    /** 削除の記録（PCと統合したときに復活しないように）。 */
+    private fun tomb(vararg ids: String): Map<String, Long> = data.deleted + ids.associateWith { now() }
+
+    fun upsertCar(input: Car) {
+        val car = input.copy(updatedAt = now())
         val list = data.cars.toMutableList()
         val i = list.indexOfFirst { it.id == car.id }
         if (i >= 0) list[i] = car else list.add(car)
@@ -58,10 +64,14 @@ object Store {
             removed.flatMap { it.attachments }.forEach { Media.delete(ctx, it) }
             data.car(id)?.allFiles()?.forEach { Media.deletePath(ctx, it) }
         }
-        save(data.copy(cars = data.cars.filter { it.id != id }, records = data.records.filter { it.carId != id }))
+        save(data.copy(
+            cars = data.cars.filter { it.id != id }, records = data.records.filter { it.carId != id },
+            deleted = tomb(id, *removed.map { it.id }.toTypedArray()),
+        ))
     }
 
-    fun upsertRec(rec: Rec) {
+    fun upsertRec(input: Rec) {
+        val rec = input.copy(updatedAt = now())
         val list = data.records.toMutableList()
         val i = list.indexOfFirst { it.id == rec.id }
         if (i >= 0) list[i] = rec else list.add(rec)
@@ -71,13 +81,40 @@ object Store {
     fun deleteRec(id: String) {
         val ctx = appContext
         data.rec(id)?.attachments?.forEach { if (ctx != null) Media.delete(ctx, it) }
-        save(data.copy(records = data.records.filter { it.id != id }))
+        save(data.copy(records = data.records.filter { it.id != id }, deleted = tomb(id)))
     }
 
-    fun updateSettings(s: Settings) = save(data.copy(settings = s))
+    fun updateSettings(s: Settings) = save(data.copy(settings = s.copy(updatedAt = now())))
 
+    // 選んでいる車はこのスマホだけの設定なので、変更時刻は更新しない
     fun selectCar(id: String) {
-        if (data.settings.selectedCarId != id) updateSettings(data.settings.copy(selectedCarId = id))
+        if (data.settings.selectedCarId != id) save(data.copy(settings = data.settings.copy(selectedCarId = id)))
+    }
+
+    fun upsertPoint(input: WatchPoint) {
+        val p = input.copy(updatedAt = now())
+        val list = data.points.toMutableList()
+        val i = list.indexOfFirst { it.id == p.id }
+        if (i >= 0) list[i] = p else list.add(p)
+        save(data.copy(points = list))
+    }
+
+    fun deletePoint(id: String) = save(data.copy(points = data.points.filter { it.id != id }, deleted = tomb(id)))
+
+    /** PCで編集したデータを統合する。失敗したら null。 */
+    fun mergeJson(text: String): MergeResult? = try {
+        val other = AppData.from(JSONObject(text))
+        val r = merge(data, other)
+        val ctx = appContext
+        if (ctx != null) {
+            // 統合で消えた記録・車の写真などを片付ける
+            r.removedRecs.flatMap { it.attachments }.forEach { Media.delete(ctx, it) }
+            r.removedCars.flatMap { it.allFiles() }.forEach { Media.deletePath(ctx, it) }
+        }
+        save(r.data)
+        r
+    } catch (e: Exception) {
+        null
     }
 
     // APIキーはバックアップに含めない
