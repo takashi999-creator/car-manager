@@ -327,8 +327,9 @@ fun merge(local: AppData, other: AppData): MergeResult {
         a.forEach { map[id(it)] = it }
         b.forEach { x ->
             val cur = map[id(x)]
-            if (cur == null) { map[id(x)] = x; added++ }
-            else if (time(x) > time(cur)) { map[id(x)] = x; updated++ }
+            val dead = deleted[id(x)]?.let { it >= time(x) } ?: false
+            if (cur == null) { map[id(x)] = x; if (!dead) added++ }
+            else if (time(x) > time(cur)) { map[id(x)] = x; if (!dead) updated++ }
         }
         return map.values.filter { x -> deleted[id(x)]?.let { it < time(x) } ?: true }
     }

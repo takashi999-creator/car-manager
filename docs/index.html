@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>クルマ手帳 PC版</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%231F4E79'/><path d='M18 62l4-13q2-6 8-6h40q6 0 8 6l4 13q4 1 4 5v7H14v-7q0-4 4-5z' fill='white'/><circle cx='30' cy='74' r='7' fill='%23FFC107'/><circle cx='70' cy='74' r='7' fill='%23FFC107'/></svg>">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <style>
   :root {
     --brand: #1F4E79; --brand-soft: #e8eff6; --ink: #1d2733; --sub: #5d6b7a; --line: #dfe5ec;
@@ -75,10 +77,40 @@
   .comments { margin-top: 10px; border-top: 1px solid var(--line); }
   .cm { padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: 14px; white-space: pre-wrap; }
   .cm .cd { color: #d81b60; font-size: 12px; font-weight: 700; }
+  .mini { font-size: 12px; padding: 2px 10px; border-radius: 6px; margin-left: auto; }
+  h3 .mini { margin-left: auto; }
+  tr.click { cursor: pointer; } tr.click:hover td { background: #f3f7fb; }
+  .dirty { background: #ffcc80; color: #5d3a00; border-radius: 6px; padding: 3px 10px; font-size: 13px; font-weight: 700; }
+  header button.send { background: #ffc107; color: #3b2a00; border-color: #ffc107; font-weight: 700; }
+  .linkbtn { border: none; background: none; color: var(--brand); padding: 0; text-decoration: underline; font-size: 13px; }
+  /* 入力画面（モーダル） */
+  .modal-bg { position: fixed; inset: 0; background: rgba(15, 25, 40, .45); display: flex; align-items: flex-start; justify-content: center; z-index: 1000; overflow-y: auto; padding: 40px 12px; }
+  .modal { background: #fff; border-radius: 14px; width: min(720px, 100%); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+  .modal h2 { padding: 16px 20px 0; margin: 0; }
+  .modal .body { padding: 12px 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+  .modal .full { grid-column: 1 / -1; }
+  .modal .foot { display: flex; gap: 8px; padding: 12px 20px 18px; border-top: 1px solid var(--line); }
+  .modal .foot .del { margin-right: auto; color: var(--warn); border-color: #f3c6c6; }
+  .modal .grp { grid-column: 1 / -1; font-weight: 700; color: var(--brand); margin-top: 8px; border-bottom: 1px solid var(--line); padding-bottom: 2px; }
+  .f label { display: block; font-size: 12px; color: var(--sub); margin-bottom: 3px; }
+  .f input[type=text], .f input[type=number], .f input[type=date], .f input[type=datetime-local], .f textarea, .f select {
+    width: 100%; font: inherit; font-size: 14px; padding: 7px 9px; border: 1px solid #c9d2dc; border-radius: 8px; background: #fff; }
+  .f textarea { min-height: 70px; resize: vertical; }
+  .f input:focus, .f textarea:focus, .f select:focus { outline: 2px solid #9cc0e6; border-color: var(--brand); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips label { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #c9d2dc; border-radius: 999px; padding: 3px 10px; font-size: 13px; color: var(--ink); cursor: pointer; margin: 0; }
+  .chips input { margin: 0; }
+  .chk { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #263238; color: #fff; padding: 10px 18px; border-radius: 8px; z-index: 2000; font-size: 14px; }
+  #map { height: 520px; border-radius: 10px; border: 1px solid var(--line); }
+  .pts { display: grid; grid-template-columns: 1fr 340px; gap: 16px; }
+  .ptlist div.pt { padding: 8px 10px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .ptlist div.pt:hover { background: #f3f7fb; }
+  @media (max-width: 900px) { .pts { grid-template-columns: 1fr; } .modal .body { grid-template-columns: 1fr; } }
   svg.chart { width: 100%; height: auto; display: block; }
   footer { text-align: center; color: var(--sub); font-size: 12px; padding: 20px; }
   @media print {
-    header button, #controls, .noprint { display: none !important; }
+    header button, #controls, .noprint, .mini, .dirty { display: none !important; }
     header { position: static; }
     body { background: #fff; }
     .card { break-inside: avoid; }
@@ -91,7 +123,10 @@
   <span class="meta" id="meta"></span>
   <span class="spacer"></span>
   <span id="controls">
+    <span id="dirty" class="dirty" hidden>未送信の変更あり</span>
+    <button id="btnExport" class="send">📱 スマホへ送るファイルを保存</button>
     <button id="btnOpen">ファイルを読み込む</button>
+    <button id="btnSettings">⚙ 設定</button>
     <button id="btnNotify">PC通知をオンにする</button>
     <button id="btnPrint">印刷</button>
     <button id="btnClear" title="このPCに保存したデータを消します">データを消す</button>
@@ -99,7 +134,7 @@
   <input type="file" id="file" accept=".json,application/json" hidden>
 </header>
 <main id="app"></main>
-<footer>データはこのPCのブラウザの中だけに保存され、どこにも送信されません。</footer>
+<footer>データはこのPCのブラウザの中だけに保存され、どこにも送信されません（地図の表示・住所検索のときだけ国土地理院のサーバーに接続します）。</footer>
 
 <script>
 "use strict";
@@ -220,11 +255,11 @@ const SPEC_GROUPS = [
 function specCard(car) {
   const sp = car.specs || {}, custom = (car.customSpecs || []).filter((c) => c.label || c.value);
   const groups = SPEC_GROUPS.map(([t, f]) => [t, f.filter(([k]) => sp[k])]).filter(([, f]) => f.length);
-  if (!groups.length && !custom.length) return "";
+  if (!groups.length && !custom.length) return `<div class="card"><h3>🔧 車両情報<button class="mini" data-act="editSpecs" data-id="${car.id}">入力する</button></h3><div class="empty">適合ホイール・タイヤ・バッテリー・オイル・ワイパーなどをメモできます。</div></div>`;
   const block = (title, rows) => `<div><div style="font-weight:700;color:var(--brand);margin-bottom:4px">${title}</div><div class="kv" style="grid-template-columns:170px 1fr">${rows.map(([l, v]) => `<div>${esc(l)}</div><div>${esc(v)}</div>`).join("")}</div></div>`;
   const parts = groups.map(([t, f]) => block(t, f.map(([k, l]) => [l, sp[k]])));
   if (custom.length) parts.push(block("📝 自分で追加した項目", custom.map((c) => [c.label, c.value])));
-  return `<div class="card"><h3>🔧 車両情報</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:14px 24px">${parts.join("")}</div></div>`;
+  return `<div class="card"><h3>🔧 車両情報<button class="mini" data-act="editSpecs" data-id="${car.id}">編集</button></h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:14px 24px">${parts.join("")}</div></div>`;
 }
 
 // ---------- 車検証 ----------
@@ -236,8 +271,8 @@ const SHAKEN = [["plate","自動車登録番号"],["expiry","有効期間の満�
 function shakenCard(car) {
   const sk = car.shaken || {};
   const rows = SHAKEN.filter(([k]) => sk[k]);
-  if (!rows.length) return "";
-  return `<div class="card"><h3>📄 車検証</h3><div class="kv" style="grid-template-columns:200px 1fr">${rows.map(([k, l]) => `<div>${l}</div><div>${esc(sk[k])}</div>`).join("")}</div>
+  if (!rows.length) return `<div class="card"><h3>📄 車検証<button class="mini" data-act="editShaken" data-id="${car.id}">入力する</button></h3><div class="empty">スマホでQRコードを読み取るか、ここで手入力できます。</div></div>`;
+  return `<div class="card"><h3>📄 車検証<button class="mini" data-act="editShaken" data-id="${car.id}">編集</button></h3><div class="kv" style="grid-template-columns:200px 1fr">${rows.map(([k, l]) => `<div>${l}</div><div>${esc(sk[k])}</div>`).join("")}</div>
     ${(car.shakenPhotos || []).length ? `<div class="muted" style="margin-top:6px">車検証の写真 ${car.shakenPhotos.length}枚はスマホに保存されています</div>` : ""}</div>`;
 }
 
@@ -377,7 +412,8 @@ function render() {
           <li>Googleドライブ・メール・LINE などでPCへ送る</li>
           <li>届いた <b>kuruma-techo_日付.json</b> をここにドラッグ＆ドロップ（またはボタンで選ぶ）</li>
         </ol>
-        <div><button class="primary" onclick="document.getElementById('file').click()">ファイルを選ぶ</button></div>
+        <div><button class="primary" onclick="document.getElementById('file').click()">ファイルを選ぶ</button>
+          <button onclick="startEmpty()">スマホのデータなしでPCから始める</button></div>
         <p class="muted">一度読み込むと、このPCのブラウザに保存され、次からは開くだけで表示されます。</p>
       </div>`;
     bindDrop($("#drop"));
@@ -387,14 +423,14 @@ function render() {
   const urgent = rems.filter((r) => r.level !== "ok");
   const over = rems.filter((r) => r.level === "over").length, soon = rems.filter((r) => r.level === "soon").length;
   document.title = (urgent.length ? `(${urgent.length}) ` : "") + "クルマ手帳 PC版";
-  $("#meta").textContent = DATA.exportedAt ? `スマホのデータ：${fDT(DATA.exportedAt)} 時点` : "";
+  $("#meta").textContent = DATA.exportedAt ? `スマホのデータ：${fDT(DATA.exportedAt)} 時点` : "PCで作成したデータ";
   const current = DATA.cars.filter((c) => c.isCurrent !== false);
   const past = DATA.cars.filter((c) => c.isCurrent === false);
-  if (!tab || (tab !== "MEM" && !current.some((c) => c.id === tab))) tab = current[0]?.id || (past.length ? "MEM" : null);
+  if (!tab || (tab !== "MEM" && tab !== "PTS" && !current.some((c) => c.id === tab))) tab = current[0]?.id || (past.length ? "MEM" : "PTS");
 
   let html = "";
   const age = DATA.exportedAt ? daysBetween(DATA.exportedAt, Date.now()) : null;
-  if (age != null && age >= 30) html += `<div class="banner stale">このデータは${age}日前のものです。スマホで記録を追加している場合は、もう一度「PCへ共有」で送ってください。</div>`;
+  if (age != null && age >= 30) html += `<div class="banner stale">スマホのデータは${age}日前のものです。スマホで記録を追加している場合は、もう一度「PCへ共有」で送ってください（PCでの変更と統合されます）。</div>`;
 
   html += `<div class="card"><h2>🔔 お知らせ</h2>
     <div class="counts">${over ? `<span class="pill over">期限切れ ${over}件</span>` : ""}${soon ? `<span class="pill soon">30日以内 ${soon}件</span>` : ""}${!over && !soon ? '<span class="muted">急ぎの期限はありません</span>' : ""}</div>
@@ -409,9 +445,12 @@ function render() {
   html += `<div class="tabs">${current.map((c) => {
     const n = urgent.filter((r) => r.carId === c.id).length;
     return `<button class="tab ${tab === c.id ? "on" : ""}" data-tab="${c.id}">${esc(carName(c))}${n ? `<span class="n">${n}</span>` : ""}</button>`;
-  }).join("")}<button class="tab ${tab === "MEM" ? "on" : ""}" data-tab="MEM">💝 思い出の車（${past.length}台）</button></div>`;
+  }).join("")}<button class="tab ${tab === "MEM" ? "on" : ""}" data-tab="MEM">💝 思い出の車（${past.length}台）</button>
+    <button class="tab ${tab === "PTS" ? "on" : ""}" data-tab="PTS">📍 注意ポイント（${(DATA.points || []).length}）</button>
+    <button class="mini" data-act="addCar" style="align-self:center">＋車を追加</button></div>`;
 
-  if (tab === "MEM") html += memories(past);
+  if (tab === "PTS") html += pointsView();
+  else if (tab === "MEM") html += memories(past);
   else if (tab) html += carView(DATA.cars.find((c) => c.id === tab));
   else html += '<div class="card empty">車が登録されていません。</div>';
 
@@ -419,6 +458,9 @@ function render() {
   app.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { tab = b.dataset.tab; render(); });
   app.querySelectorAll(".alert[data-car]").forEach((b) => b.onclick = () => { tab = b.dataset.car; render(); document.querySelector(".tabs").scrollIntoView({ behavior: "smooth" }); });
   app.querySelectorAll("canvas[data-diagram]").forEach((cv) => drawDiagram(cv, DATA.records.find((r) => r.id === cv.dataset.diagram)?.extras?.diagram));
+  bindEdit(app);
+  if (tab === "PTS") initMap();
+  updateDirty();
 }
 
 function photoTag(car) {
@@ -435,7 +477,7 @@ function carView(car) {
   const thisYear = new Date().getFullYear();
   const yearCost = DATA.records.filter((r) => r.carId === id && r.category !== "RESERVATION" && new Date(r.date).getFullYear() === thisYear).reduce((a, r) => a + (r.cost || 0), 0);
   let h = `<div class="card"><div class="carhead">${photoTag(car)}
-    <div style="flex:1"><h2 style="margin:0">${esc(carName(car))}</h2>
+    <div style="flex:1"><h2 style="margin:0;display:flex;align-items:center;gap:10px">${esc(carName(car))}<button class="mini" data-act="editCar" data-id="${car.id}">車の情報を編集</button></h2>
       <div class="muted">${esc([car.maker, car.model, car.year, car.color, car.plate].filter(Boolean).join("　"))}</div>
       <div class="stats" style="margin-top:8px">
         <div class="stat"><div class="k">走行距離</div><div class="v">${odo != null ? fNum(odo) + " km" : "—"}</div></div>
@@ -451,8 +493,8 @@ function carView(car) {
   const withRecs = cats.filter((c) => recordsOf(id, c).length);
   const empty = cats.filter((c) => !recordsOf(id, c).length);
   h += `<div class="grid2">${withRecs.map((c) => section(id, c)).join("")}</div>`;
-  if (empty.length) h += `<div class="muted" style="margin:-4px 0 16px">記録なし：${empty.map((c) => ICON[c] + " " + CAT[c]).join("　")}</div>`;
-  h += `<div class="card"><h3>${ICON.FUEL} ${CAT.FUEL}</h3>${chart(eco.pts)}${fuelTable(fuels, eco)}</div>`;
+  if (empty.length) h += `<div class="muted" style="margin:-4px 0 16px">記録なし（押すと追加）：${empty.map((c) => `<button class="mini" style="margin:2px" data-add="${c}" data-car="${id}">${ICON[c]} ${CAT[c]}</button>`).join(" ")}</div>`;
+  h += `<div class="card"><h3>${ICON.FUEL} ${CAT.FUEL}<button class="mini" data-add="FUEL" data-car="${id}">＋給油を記録</button></h3>${chart(eco.pts)}${fuelTable(fuels, eco)}</div>`;
   h += accidents(id);
   return h;
 }
@@ -475,11 +517,11 @@ function section(carId, cat) {
   const recs = recordsOf(carId, cat);
   const hasNext = MAINT.includes(cat);
   const timeFmt = cat === "RESERVATION" ? fDT : fDate;
-  let h = `<div class="card"><h3>${ICON[cat]} ${CAT[cat]} <span class="muted">${recs.length}件</span></h3>`;
+  let h = `<div class="card"><h3>${ICON[cat]} ${CAT[cat]} <span class="muted">${recs.length}件</span><button class="mini" data-add="${cat}" data-car="${carId}">＋追加</button></h3>`;
   if (!recs.length) return h + `<div class="empty">記録なし</div></div>`;
   h += `<table><tr><th>日付</th><th>走行距離</th><th>${PLACE[cat] || "お店"}</th><th>内容</th><th>費用</th>${hasNext ? `<th>${NEXT[cat] || "次回目安"}</th>` : ""}</tr>`;
   for (const r of recs.slice(0, 15)) {
-    h += `<tr><td>${timeFmt(r.date)}</td><td class="num">${r.odometer != null ? fNum(r.odometer) + "km" : ""}</td><td>${esc(r.place)}</td><td>${details(r)}</td><td class="num">${fYen(r.cost)}</td>
+    h += `<tr class="click" data-rec="${r.id}" title="クリックで編集"><td>${timeFmt(r.date)}</td><td class="num">${r.odometer != null ? fNum(r.odometer) + "km" : ""}</td><td>${esc(r.place)}</td><td>${details(r)}</td><td class="num">${fYen(r.cost)}</td>
       ${hasNext ? `<td>${[r.nextDate != null ? fDate(r.nextDate) : "", r.nextOdometer != null ? fNum(r.nextOdometer) + "km" : ""].filter(Boolean).join("<br>")}</td>` : ""}</tr>`;
   }
   h += `</table>${recs.length > 15 ? `<div class="muted">ほか ${recs.length - 15}件</div>` : ""}</div>`;
@@ -491,7 +533,7 @@ function fuelTable(fuels, eco) {
   const map = Object.fromEntries(eco.pts.map((p) => [p.id, p.v]));
   let h = `<table><tr><th>日付</th><th>走行距離</th><th>スタンド</th><th>給油量</th><th>単価</th><th>金額</th><th>燃費</th></tr>`;
   for (const r of fuels.slice(0, 20)) {
-    h += `<tr><td>${fDate(r.date)}</td><td class="num">${r.odometer != null ? fNum(r.odometer) + "km" : ""}</td><td>${esc(r.place)}</td>
+    h += `<tr class="click" data-rec="${r.id}" title="クリックで編集"><td>${fDate(r.date)}</td><td class="num">${r.odometer != null ? fNum(r.odometer) + "km" : ""}</td><td>${esc(r.place)}</td>
       <td class="num">${x(r, "liters") ? esc(x(r, "liters")) + " L" : ""}${x(r, "full") === "false" ? ' <span class="tag">継ぎ足し</span>' : ""}</td>
       <td class="num">${x(r, "unitPrice") ? esc(x(r, "unitPrice")) + "円" : ""}</td><td class="num">${fYen(r.cost)}</td>
       <td class="num" style="color:var(--ok);font-weight:700">${map[r.id] ? map[r.id].toFixed(1) + " km/L" : ""}</td></tr>`;
@@ -504,7 +546,7 @@ const ACC = [["weather", "天気・路面"], ["injury", "けが人"], ["police",
 
 function accidents(carId) {
   const recs = recordsOf(carId, "ACCIDENT");
-  let h = `<div class="card"><h3>${ICON.ACCIDENT} ${CAT.ACCIDENT} <span class="muted">${recs.length}件</span></h3>`;
+  let h = `<div class="card"><h3>${ICON.ACCIDENT} ${CAT.ACCIDENT} <span class="muted">${recs.length}件</span><button class="mini" data-add="ACCIDENT" data-car="${carId}">＋追加</button></h3>`;
   if (!recs.length) return h + `<div class="empty">記録なし</div></div>`;
   for (const r of recs) {
     const flags = [["zeroFault", "もらい事故（過失なし）"], ["dispute", "言い分が食い違い"], ["otherUninsured", "相手が任意保険なし"], ["hitAndRun", "ひき逃げ・当て逃げ"]]
@@ -512,7 +554,7 @@ function accidents(carId) {
     const hasDiagram = (() => { try { return (JSON.parse(x(r, "diagram") || "{}").items || []).length > 0; } catch { return false; } })();
     h += `<div class="acc">
       <div>${hasDiagram ? `<canvas data-diagram="${r.id}"></canvas><div class="muted">青=自分の車　赤=相手の車　点線の矢印=進行方向</div>` : '<div class="empty">現場の図なし</div>'}</div>
-      <div><div style="font-weight:700">${fDT(r.date)}　${esc(r.place)}</div>
+      <div><div style="font-weight:700;display:flex;gap:8px;align-items:center">${fDT(r.date)}　${esc(r.place)}<button class="mini" data-rec="${r.id}">編集</button></div>
         ${x(r, "summary") ? `<div>${esc(x(r, "summary"))}</div>` : ""}<div style="margin:4px 0">${flags}</div>
         <div class="kv">${ACC.filter(([k]) => x(r, k)).map(([k, l]) => `<div>${l}</div><div>${esc(x(r, k))}</div>`).join("")}
           ${r.cost != null ? `<div>費用</div><div>${fYen(r.cost)}</div>` : ""}${r.memo ? `<div>メモ</div><div>${esc(r.memo)}</div>` : ""}</div>
@@ -524,9 +566,10 @@ function accidents(carId) {
 }
 
 function memories(past) {
-  if (!past.length) return '<div class="card empty">まだ思い出の車はありません。スマホの「思い出の車」画面の「思い出の車を追加」から、写真とコメント付きで登録できます。</div>';
+  const addBtn = `<div style="margin-bottom:12px"><button class="primary" data-act="addMemory">＋思い出の車を追加</button> <span class="muted">写真はスマホで追加してください（PCでは文字とコメントを入力できます）</span></div>`;
+  if (!past.length) return addBtn + '<div class="card empty">まだ思い出の車はありません。</div>';
   const list = past.slice().sort((a, b) => (b.releaseDate || b.purchaseDate || 0) - (a.releaseDate || a.purchaseDate || 0));
-  return `<div class="mem">${list.map((car) => {
+  return addBtn + `<div class="mem">${list.map((car) => {
     const recs = DATA.records.filter((r) => r.carId === car.id);
     const odo = latestOdo(car.id);
     const driven = odo != null && car.startOdometer != null ? odo - car.startOdometer : null;
@@ -534,14 +577,15 @@ function memories(past) {
     const album = (DATA.memoryPhotos && DATA.memoryPhotos[car.id]) || [];
     const comments = (car.comments || []).slice().sort((a, b) => b.date - a.date);
     return `<div class="card"><div class="carhead">${photoTag(car)}<div>
-      <h3 style="margin:0">${esc(carName(car))}</h3>
+      <h3 style="margin:0;display:flex;gap:8px;align-items:center">${esc(carName(car))}<button class="mini" data-act="editCar" data-id="${car.id}">編集</button></h3>
       <div class="muted">${esc([car.maker, car.model, car.year, car.color].filter(Boolean).join(" "))}</div>
       ${period ? `<div>乗っていた期間：${period}</div>` : ""}
       ${driven > 0 ? `<div>一緒に走った距離：${fNum(driven)} km</div>` : odo != null ? `<div>走行距離：${fNum(odo)} km</div>` : ""}
       <div class="muted">写真 ${(car.photo ? 1 : 0) + (car.photos || []).length}枚・コメント ${comments.length}件${recs.length ? `　記録 ${recs.length}件` : ""}</div>
     </div></div>${car.memo ? `<div style="margin-top:10px;white-space:pre-wrap">${esc(car.memo)}</div>` : ""}
     ${album.length ? `<div class="album">${album.map((src) => `<img src="${src}" alt="" onclick="this.classList.toggle('big')">`).join("")}</div>` : ""}
-    ${comments.length ? `<div class="comments">${comments.map((cm) => `<div class="cm"><div class="cd">${fDate(cm.date)}</div><div>${esc(cm.text)}</div></div>`).join("")}</div>` : ""}
+    ${comments.length ? `<div class="comments">${comments.map((cm) => `<div class="cm" data-comment="${car.id}|${cm.id}" style="cursor:pointer" title="クリックで編集"><div class="cd">${fDate(cm.date)}</div><div>${esc(cm.text)}</div></div>`).join("")}</div>` : ""}
+    <div style="margin-top:8px"><button class="mini" data-act="addComment" data-id="${car.id}">＋コメントを追加</button></div>
     </div>`;
   }).join("")}</div>`;
 }
@@ -551,10 +595,17 @@ function load(text) {
   let d;
   try { d = JSON.parse(text); } catch { alert("ファイルを読めませんでした。クルマ手帳から共有した .json ファイルを選んでください。"); return; }
   if (!d || !Array.isArray(d.cars) || !Array.isArray(d.records)) { alert("クルマ手帳のデータではないようです。"); return; }
-  if (DATA && DATA.exportedAt && d.exportedAt && d.exportedAt < DATA.exportedAt &&
-      !confirm(`読み込むファイル（${fDT(d.exportedAt)}）は、表示中のデータ（${fDT(DATA.exportedAt)}）より古いです。読み込みますか？`)) return;
-  DATA = d; tab = null;
-  try { localStorage.setItem("kt-data", text); } catch { /* 容量オーバー等は表示だけ */ }
+  if (DATA && (DATA.cars.length || DATA.records.length)) {
+    // すでにデータがあるときは統合（項目ごとに新しい方を残す）
+    const r = mergeData(DATA, d);
+    DATA = r.data;
+    persist(false);
+    toast(`統合しました（追加 ${r.added}件・更新 ${r.updated}件・削除 ${r.removed}件）`);
+  } else {
+    DATA = d; tab = null; ensureShape();
+    persist(false);
+    toast("読み込みました");
+  }
   render();
   checkNotify(true);
 }
@@ -573,6 +624,7 @@ $("#btnPrint").onclick = () => window.print();
 $("#btnClear").onclick = () => {
   if (!confirm("このPCに保存したクルマ手帳のデータを消しますか？（スマホのデータは消えません）")) return;
   try { localStorage.removeItem("kt-data"); localStorage.removeItem("kt-notified"); } catch {}
+  try { localStorage.removeItem("kt-dirty"); } catch {}
   DATA = null; render();
 };
 
@@ -603,8 +655,438 @@ function checkNotify() {
   try { localStorage.setItem("kt-notified", JSON.stringify(sent)); } catch {}
 }
 
+// ======================================================================
+// 入力・編集（PC版）
+// ======================================================================
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : "id-" + Date.now() + "-" + Math.random().toString(36).slice(2));
+const nowMs = () => Date.now();
+
+function toast(msg) {
+  const t = document.createElement("div"); t.className = "toast"; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 3500);
+}
+function persist(dirty = true) {
+  try { localStorage.setItem("kt-data", JSON.stringify(DATA)); } catch { toast("このPCへの保存に失敗しました（容量オーバーの可能性）"); }
+  if (dirty) { try { localStorage.setItem("kt-dirty", "1"); } catch {} }
+  updateDirty();
+}
+function updateDirty() {
+  let d = false; try { d = localStorage.getItem("kt-dirty") === "1"; } catch {}
+  const el = $("#dirty"); if (el) el.hidden = !(d && DATA);
+}
+function ensureShape() {
+  DATA.cars = DATA.cars || []; DATA.records = DATA.records || []; DATA.points = DATA.points || [];
+  DATA.deleted = DATA.deleted || {}; DATA.settings = DATA.settings || { notifyDays: [30, 7, 1, 0] };
+}
+function startEmpty() {
+  DATA = { version: 2, cars: [], records: [], settings: { notifyDays: [30, 7, 1, 0], updatedAt: 0 }, points: [], deleted: {} };
+  persist(); render(); editCar(null, false);
+}
+
+// ---------- 統合（スマホと同じ考え方：同じIDは新しい方、削除の記録が新しければ消す） ----------
+function mergeData(a, b) {
+  const del = { ...(a.deleted || {}) };
+  for (const [k, v] of Object.entries(b.deleted || {})) del[k] = Math.max(del[k] || 0, v);
+  let added = 0, updated = 0;
+  const ml = (A = [], B = []) => {
+    const m = new Map(A.map((o) => [o.id, o]));
+    for (const o of B) {
+      const c = m.get(o.id);
+      const dead = del[o.id] != null && del[o.id] >= (o.updatedAt || 0);
+      if (!c) { m.set(o.id, o); if (!dead) added++; }
+      else if ((o.updatedAt || 0) > (c.updatedAt || 0)) { m.set(o.id, o); if (!dead) updated++; }
+    }
+    return [...m.values()].filter((o) => del[o.id] == null || del[o.id] < (o.updatedAt || 0));
+  };
+  const cars = ml(a.cars, b.cars); const ids = new Set(cars.map((c) => c.id));
+  const records = ml(a.records, b.records).filter((r) => ids.has(r.carId));
+  const points = ml(a.points, b.points);
+  const keep = (A, B) => (A || []).filter((o) => !B.some((n) => n.id === o.id)).length;
+  const removed = keep(a.cars, cars) + keep(a.records, records) + keep(a.points, points);
+  const sa = a.settings || {}, sb = b.settings || {};
+  const settings = (sb.updatedAt || 0) > (sa.updatedAt || 0) ? { ...sb, selectedCarId: sa.selectedCarId } : sa;
+  return {
+    data: {
+      ...a, version: 2, cars, records, points, settings, deleted: del,
+      exportedAt: Math.max(a.exportedAt || 0, b.exportedAt || 0) || undefined,
+      carPhotos: { ...(a.carPhotos || {}), ...(b.carPhotos || {}) },
+      memoryPhotos: { ...(a.memoryPhotos || {}), ...(b.memoryPhotos || {}) },
+    }, added, updated, removed,
+  };
+}
+
+// ---------- スマホへ送るファイル ----------
+$("#btnExport").onclick = () => {
+  if (!DATA) { toast("まだデータがありません"); return; }
+  const d = new Date();
+  const name = `kuruma-techo_pc_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.json`;
+  const out = { ...DATA, pcSavedAt: nowMs(), app: "kuruma-techo" };
+  const blob = new Blob([JSON.stringify(out)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  try { localStorage.removeItem("kt-dirty"); } catch {}
+  updateDirty();
+  showInfo("スマホへ送る", `<p><b>${esc(name)}</b> を保存しました。</p>
+    <ol><li>このファイルを Googleドライブ・メール・LINE などでスマホへ送る</li>
+    <li>スマホのクルマ手帳で 設定 →「PCで編集したデータを取り込む」→ このファイルを選ぶ</li></ol>
+    <p class="muted">スマホとPCの両方で変更していても、項目ごとに新しい方を残して統合します。写真・動画はスマホのものがそのまま残ります。</p>`);
+};
+
+// ---------- 入力画面（モーダル） ----------
+function closeModal() { document.querySelector(".modal-bg")?.remove(); }
+function showInfo(title, html) {
+  closeModal();
+  const bg = document.createElement("div"); bg.className = "modal-bg";
+  bg.innerHTML = `<div class="modal"><h2>${esc(title)}</h2><div class="body"><div class="full">${html}</div></div><div class="foot"><span style="flex:1"></span><button class="primary" data-x>閉じる</button></div></div>`;
+  bg.querySelector("[data-x]").onclick = closeModal;
+  document.body.appendChild(bg);
+}
+const toDateInput = (t) => t == null ? "" : `${new Date(t).getFullYear()}-${pad(new Date(t).getMonth() + 1)}-${pad(new Date(t).getDate())}`;
+const toDTInput = (t) => t == null ? "" : `${toDateInput(t)}T${pad(new Date(t).getHours())}:${pad(new Date(t).getMinutes())}`;
+const toMonthInput = (t) => t == null ? "" : toDateInput(t).slice(0, 7);
+const fromDateInput = (v) => { if (!v) return null; const [y, m, d] = v.split("-").map(Number); return new Date(y, m - 1, d, 12, 0).getTime(); };
+const fromDTInput = (v) => v ? new Date(v).getTime() : null;
+const fromMonthInput = (v) => { if (!v) return null; const [y, m] = v.split("-").map(Number); return new Date(y, m, 0, 12, 0).getTime(); }; // 月末
+const numOrNull = (v) => { const n = parseInt(String(v).replace(/[^\d-]/g, ""), 10); return isNaN(n) ? null : n; };
+
+/**
+ * fields: {k, label, type: text|area|num|date|datetime|month|bool|choice|multi|group, opts, hint, full}
+ * values: k → 値（date系はミリ秒、boolは true/false、multi は配列）
+ */
+function openForm({ title, fields, values, onSave, onDelete, deleteLabel, note, tools }) {
+  closeModal();
+  const bg = document.createElement("div"); bg.className = "modal-bg";
+  const body = fields.map((f, i) => {
+    if (f.type === "group") return `<div class="grp">${esc(f.label)}</div>`;
+    const id = "f" + i, v = values[f.k];
+    const wide = f.full || f.type === "area" || f.type === "multi" || (f.type === "choice" && (f.opts || []).length > 4) ? " full" : "";
+    let input;
+    switch (f.type) {
+      case "area": input = `<textarea id="${id}" placeholder="${esc(f.hint || "")}">${esc(v ?? "")}</textarea>`; break;
+      case "num": input = `<input type="text" inputmode="decimal" id="${id}" value="${esc(v ?? "")}" placeholder="${esc(f.hint || "")}">`; break;
+      case "date": input = `<input type="date" id="${id}" value="${toDateInput(v)}">`; break;
+      case "datetime": input = `<input type="datetime-local" id="${id}" value="${toDTInput(v)}">`; break;
+      case "month": input = `<input type="month" id="${id}" value="${toMonthInput(v)}">`; break;
+      case "bool": return `<div class="f${wide}"><label class="chk" style="font-size:14px;color:var(--ink)"><input type="checkbox" id="${id}" ${v ? "checked" : ""}> ${esc(f.label)}</label></div>`;
+      case "choice": input = `<div class="chips" id="${id}">${["", ...f.opts].map((o) => `<label><input type="radio" name="${id}" value="${esc(o)}" ${(v || "") === o ? "checked" : ""}>${o ? esc(o) : "未選択"}</label>`).join("")}</div>`; break;
+      case "multi": input = `<div class="chips" id="${id}">${f.opts.map(([val, lab]) => `<label><input type="checkbox" value="${val}" ${(v || []).includes(val) ? "checked" : ""}>${esc(lab)}</label>`).join("")}</div>`; break;
+      default: input = `<input type="text" id="${id}" value="${esc(v ?? "")}" placeholder="${esc(f.hint || "")}">`;
+    }
+    return `<div class="f${wide}"><label for="${id}">${esc(f.label)}</label>${input}</div>`;
+  }).join("");
+  bg.innerHTML = `<div class="modal"><h2>${esc(title)}</h2>
+    <div class="body">${note ? `<div class="full muted">${note}</div>` : ""}${body}${tools ? `<div class="full">${tools.map((t, i) => `<button type="button" data-tool="${i}">${esc(t.label)}</button>`).join(" ")}</div>` : ""}</div>
+    <div class="foot">${onDelete ? `<button class="del" data-del>${esc(deleteLabel || "削除")}</button>` : '<span style="flex:1"></span>'}
+      <button data-cancel>やめる</button><button class="primary" data-save>保存</button></div></div>`;
+  const read = () => {
+    const out = {};
+    fields.forEach((f, i) => {
+      if (f.type === "group") return;
+      const el = bg.querySelector("#f" + i);
+      switch (f.type) {
+        case "bool": out[f.k] = el.checked; break;
+        case "choice": out[f.k] = bg.querySelector(`input[name=f${i}]:checked`)?.value || ""; break;
+        case "multi": out[f.k] = [...el.querySelectorAll("input:checked")].map((c) => c.value); break;
+        case "date": out[f.k] = fromDateInput(el.value); break;
+        case "datetime": out[f.k] = fromDTInput(el.value); break;
+        case "month": out[f.k] = fromMonthInput(el.value); break;
+        default: out[f.k] = el.value.trim();
+      }
+    });
+    return out;
+  };
+  const write = (k, v) => {
+    const i = fields.findIndex((f) => f.k === k); if (i < 0) return;
+    const f = fields[i], el = bg.querySelector("#f" + i);
+    if (f.type === "date") el.value = toDateInput(v); else if (f.type === "datetime") el.value = toDTInput(v); else el.value = v ?? "";
+  };
+  bg.querySelector("[data-cancel]").onclick = closeModal;
+  bg.querySelector("[data-save]").onclick = () => { if (onSave(read()) !== false) { closeModal(); persist(); render(); } };
+  bg.querySelector("[data-del]")?.addEventListener("click", () => { if (confirm("削除しますか？（スマホに取り込むと、スマホからも削除されます）")) { onDelete(); closeModal(); persist(); render(); } });
+  bg.querySelectorAll("[data-tool]").forEach((b) => b.onclick = () => tools[+b.dataset.tool].run(read(), write));
+  bg.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
+  document.body.appendChild(bg);
+  bg.querySelector("input,textarea")?.focus();
+}
+
+// ---------- 記録の項目（スマホと同じ） ----------
+const CH = (k, label, opts) => ({ k, label, type: "choice", opts });
+const TX = (k, label, hint) => ({ k, label, type: "text", hint });
+const AR = (k, label, hint) => ({ k, label, type: "area", hint });
+const NM = (k, label, hint) => ({ k, label, type: "num", hint });
+const BL = (k, label) => ({ k, label, type: "bool" });
+const EXTRA = {
+  OIL: [BL("element", "オイルエレメント（フィルター）も交換した"), TX("oilType", "オイルの種類・粘度", "例：0W-20 部分合成"), NM("amount", "量(L)")],
+  CVT: [CH("fluidKind", "種類", ["CVTフルード", "ATフルード", "DCTオイル"]), CH("method", "交換方法", ["ドレン交換（抜き替え）", "圧送交換", "わからない"]), TX("fluidType", "銘柄"), BL("strainer", "ストレーナー（フィルター）も交換した")],
+  AIR_FILTER: [TX("part", "品番・メーカー")],
+  AC_FILTER: [CH("type", "タイプ", ["標準", "活性炭（脱臭）", "高機能（抗菌・PM2.5）"]), TX("part", "品番・メーカー")],
+  WIPER: [CH("position", "交換した場所", ["フロント運転席", "フロント助手席", "フロント両方", "リア", "前後すべて"]), CH("kind", "交換したもの", ["ブレードごと", "替えゴムのみ"]), TX("part", "品番・サイズ", "例：650mm / 350mm")],
+  INSPECTION: [CH("kind", "種類", ["車検", "12ヶ月点検", "6ヶ月点検", "その他の点検"]), AR("items", "主な交換・整備内容")],
+  INSURANCE: [TX("policyNo", "証券番号"), TX("phone", "事故受付の電話番号", "例：0120-XXX-XXX"), TX("roadPhone", "ロードサービスの電話番号"),
+    CH("lawyerRider", "弁護士費用特約", ["あり", "なし", "わからない"]), CH("vehicle", "車両保険", ["一般型", "エコノミー型", "なし"]), AR("plan", "補償内容メモ", "対人・対物無制限 など"),
+    NM("contractOdo", "契約時の走行距離(km)"), NM("limitKm", "契約の走行距離(km)（例：5000）")],
+  ETC: [TX("mgmtNo", "車載器管理番号（19桁）", "例：12345-123456789-12345"), CH("etcType", "種類", ["ETC", "ETC2.0"]), TX("maker", "メーカー・型番"), TX("serial", "シリアル番号"), TX("modelNo", "型式登録番号")],
+  ETC_CARD: [CH("kind", "カードの種類", ["クレジット一体型", "ETC専用カード", "ETCパーソナルカード", "法人カード"]), TX("last4", "カード番号の下4桁（全部は入れないでください）"), TX("holder", "名義"), TX("phone", "カード会社の電話番号")],
+  RESERVATION: [TX("content", "予約内容", "例：異音の点検、タイヤ交換"), TX("phone", "お店の電話番号"), BL("done", "完了した")],
+  REPAIR: [AR("content", "修理内容"), TX("warranty", "保証", "例：部品6ヶ月保証")],
+  BREAKDOWN: [AR("symptom", "症状", "例：エンジンをかけるとキュルキュル音がする"), CH("lampColor", "警告灯の色", ["赤", "黄・オレンジ", "緑・青", "点灯なし"]), TX("lamp", "点灯した警告灯"),
+    CH("drivable", "走れる？", ["ふつうに走れる", "走れるが不安", "走れない・エンジンがかからない"]), BL("smoke", "煙・焦げ臭い・ガソリン臭がする"), BL("brake", "ブレーキ・ハンドルがおかしい"),
+    BL("overheat", "水温計が高い・オーバーヒートした"), BL("leak", "車の下に液体がもれている"),
+    CH("when", "いつ起きるか", ["エンジン始動時", "走行中", "加速時", "ブレーキ時", "曲がるとき", "停車中", "エアコン使用時", "常に"]), CH("freq", "頻度", ["毎回", "ときどき", "一度だけ"]),
+    CH("status", "状態", ["未修理", "修理予約済み", "修理済み", "様子見"]), AR("aiAnswer", "AIの回答（貼り付け）")],
+  FUEL: [NM("liters", "給油量(L)"), NM("unitPrice", "単価(円/L)"), BL("full", "満タンにした（燃費計算に使います）"), CH("fuelType", "油種", ["レギュラー", "ハイオク", "軽油"])],
+  ACCIDENT: [TX("summary", "ひとことで（一覧に表示）"), CH("weather", "天気・路面", ["晴れ", "くもり", "雨", "雪", "夜間", "路面凍結"]),
+    { type: "group", label: "相手の情報" }, TX("otherName", "相手の名前"), TX("otherPhone", "相手の電話番号"), TX("otherPlate", "相手の車のナンバー・車種"), TX("otherInsurer", "相手の保険会社"), TX("witness", "目撃者の連絡先"),
+    { type: "group", label: "状況" }, CH("injury", "けが人", ["なし", "自分", "相手", "双方", "同乗者"]), CH("police", "警察への届け出", ["届け出済み", "まだ"]), TX("policeInfo", "警察署・担当者・受理番号"),
+    CH("dashcam", "ドライブレコーダー", ["あり（保存済み）", "あり（未保存）", "相手にあり", "なし"]), CH("lawyerRider", "弁護士費用特約", ["あり", "なし", "わからない"]),
+    BL("zeroFault", "自分は止まっていた・過失がないと思う（もらい事故）"), BL("dispute", "相手と言い分が食い違っている"), BL("otherUninsured", "相手が任意保険に入っていない"), BL("hitAndRun", "ひき逃げ・当て逃げされた"),
+    AR("description", "事故の様子（時系列で）"), AR("aiAnswer", "AIの回答（貼り付け）")],
+};
+const DATE_LABEL = { INSURANCE: "契約開始日", ETC: "セットアップ日", ETC_CARD: "発行・更新日", RESERVATION: "予約日時", BREAKDOWN: "発生日", FUEL: "給油日", INSPECTION: "実施日", REPAIR: "修理日", ACCIDENT: "発生日時" };
+const PLACE_LABEL = { INSURANCE: "保険会社", ETC: "セットアップした店", ETC_CARD: "カード会社", FUEL: "ガソリンスタンド", INSPECTION: "車検・点検をしたお店", RESERVATION: "整備工場・お店", REPAIR: "整備工場・お店", BREAKDOWN: "発生場所", ACCIDENT: "場所" };
+const NEXT_LABEL = { INSURANCE: "満期日", ETC_CARD: "有効期限（月）", INSPECTION: "次回の期限（車検証の有効期間など）" };
+const COST_LABEL = { ETC_CARD: "年会費(円)", ETC: "購入・セットアップ費用(円)", INSURANCE: "保険料(円/年)", FUEL: "金額(円)（空欄なら自動計算）", RESERVATION: "見積もり(円)" };
+const HAS_KM = ["OIL", "CVT", "AIR_FILTER", "AC_FILTER"];
+const NO_ODO = ["INSURANCE", "RESERVATION", "ETC", "ETC_CARD"];
+const DEF_MONTHS = { OIL: 6, AIR_FILTER: 24, AC_FILTER: 12, WIPER: 12, INSURANCE: 12 };
+const DEF_KM = { OIL: 5000, CVT: 40000, AIR_FILTER: 30000, AC_FILTER: 15000 };
+
+function recFields(cat) {
+  const f = [{ k: "_date", label: DATE_LABEL[cat] || "交換日", type: ["RESERVATION", "ACCIDENT"].includes(cat) ? "datetime" : "date" }];
+  if (!NO_ODO.includes(cat)) f.push(NM("_odo", "走行距離(km)"));
+  f.push(TX("_place", PLACE_LABEL[cat] || "交換したお店"));
+  f.push(...(EXTRA[cat] || []));
+  f.push(NM("_cost", COST_LABEL[cat] || "費用(円)"));
+  if (MAINT.includes(cat)) {
+    f.push({ type: "group", label: "次回のお知らせ" });
+    f.push({ k: "_next", label: NEXT_LABEL[cat] || "次回交換の目安日", type: cat === "ETC_CARD" ? "month" : "date" });
+    if (HAS_KM.includes(cat)) f.push(NM("_nextKm", "次回交換の目安距離(km)"));
+  }
+  f.push(AR("_memo", "メモ"));
+  return f;
+}
+
+function editRec(rec, cat, carId) {
+  ensureShape();
+  const isNew = !rec;
+  const prev = recordsOf(carId, cat).find((r) => !rec || r.id !== rec.id);
+  if (isNew) {
+    const ex = {};
+    if (cat === "FUEL") { ex.full = "true"; if (prev && x(prev, "fuelType")) ex.fuelType = x(prev, "fuelType"); }
+    if (cat === "INSURANCE" && prev) ["phone", "roadPhone", "lawyerRider", "vehicle", "plan", "limitKm"].forEach((k) => { if (x(prev, k)) ex[k] = x(prev, k); });
+    if (cat === "INSURANCE" && latestOdo(carId) != null) ex.contractOdo = String(latestOdo(carId));
+    if (cat === "ETC_CARD" && prev) ["kind", "last4", "holder", "phone"].forEach((k) => { if (x(prev, k)) ex[k] = x(prev, k); });
+    const tomorrow10 = (() => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(10, 0, 0, 0); return d.getTime(); })();
+    rec = { id: uid(), carId, category: cat, date: cat === "RESERVATION" ? tomorrow10 : nowMs(), place: ["BREAKDOWN", "RESERVATION", "ACCIDENT"].includes(cat) || !prev ? "" : prev.place || "",
+      memo: "", extras: ex, attachments: [], updatedAt: 0 };
+  }
+  const fields = recFields(cat);
+  const values = { _date: rec.date, _odo: rec.odometer ?? "", _place: rec.place || "", _cost: rec.cost ?? "", _memo: rec.memo || "", _next: rec.nextDate ?? null, _nextKm: rec.nextOdometer ?? "" };
+  (EXTRA[cat] || []).forEach((f) => { if (f.k) values[f.k] = f.type === "bool" ? x(rec, f.k) === "true" : x(rec, f.k); });
+  const tools = [];
+  if (DEF_MONTHS[cat] || DEF_KM[cat] || cat === "INSPECTION") tools.push({
+    label: "一般的な目安で次回を入力", run: (v, write) => {
+      const months = cat === "INSPECTION" ? ({ "車検": 24, "6ヶ月点検": 6 }[v.kind] || 12) : DEF_MONTHS[cat];
+      if (months && v._date) { const d = new Date(v._date); d.setMonth(d.getMonth() + months); write("_next", d.getTime()); }
+      const o = numOrNull(v._odo); if (DEF_KM[cat] && o != null) write("_nextKm", String(o + DEF_KM[cat]));
+    },
+  });
+  openForm({
+    title: `${CAT[cat]}${isNew ? "を記録" : "を編集"}（${carName(DATA.cars.find((c) => c.id === carId) || {})}）`,
+    fields, values, tools: tools.length ? tools : null,
+    note: cat === "ACCIDENT" ? "現場の図・写真・動画はスマホで追加・編集してください（PCで変更しても、スマホの図や写真はそのまま残ります）。" :
+      rec.attachments && rec.attachments.length ? `写真・動画 ${rec.attachments.length}件はスマホに保存されています（そのまま残ります）。` : "",
+    onDelete: isNew ? null : () => { DATA.records = DATA.records.filter((r) => r.id !== rec.id); DATA.deleted[rec.id] = nowMs(); },
+    onSave: (v) => {
+      if (!v._date) { alert("日付を入れてください"); return false; }
+      const ex = { ...(rec.extras || {}) };
+      (EXTRA[cat] || []).forEach((f) => { if (!f.k) return; const val = f.type === "bool" ? String(!!v[f.k]) : (v[f.k] || ""); if (val === "" ) delete ex[f.k]; else ex[f.k] = val; });
+      let cost = numOrNull(v._cost);
+      if (cat === "FUEL" && cost == null) { const l = parseFloat(ex.liters), u = parseFloat(ex.unitPrice); if (l && u) cost = Math.round(l * u); }
+      let nextKm = HAS_KM.includes(cat) ? numOrNull(v._nextKm) : rec.nextOdometer ?? null;
+      if (cat === "INSURANCE") { const s0 = numOrNull(ex.contractOdo), l = numOrNull(ex.limitKm); nextKm = s0 != null && l ? s0 + l : null; }
+      const out = { ...rec, date: v._date, odometer: NO_ODO.includes(cat) ? rec.odometer ?? null : numOrNull(v._odo), place: v._place, cost, memo: v._memo, extras: ex,
+        nextDate: MAINT.includes(cat) ? v._next : rec.nextDate ?? null, nextOdometer: nextKm, updatedAt: nowMs() };
+      const i = DATA.records.findIndex((r) => r.id === out.id);
+      if (i >= 0) DATA.records[i] = out; else DATA.records.push(out);
+    },
+  });
+}
+
+function editCar(car, memory) {
+  ensureShape();
+  const isNew = !car;
+  if (isNew && DATA.cars.length >= 100) { alert("登録できるのは100台までです"); return; }
+  car = car || { id: uid(), name: "", isCurrent: !memory, photos: [], comments: [], specs: {}, customSpecs: [], shaken: {}, shakenPhotos: [] };
+  const fields = [TX("name", "愛称・呼び名", "例：白いフィット"), TX("maker", "メーカー"), TX("model", "車種"), TX("year", "年式", "例：2019年"), TX("plate", "ナンバー"), TX("color", "色"),
+    NM("startOdometer", "乗り始めたときの走行距離(km)"), { k: "purchaseDate", label: "乗り始めた日", type: "date" }, BL("isCurrent", "いま乗っている車"),
+    { k: "releaseDate", label: "手放した日（思い出の車）", type: "date" }, NM("endOdometer", "手放したときの走行距離(km)"), AR("memo", "思い出・メモ")];
+  openForm({
+    title: isNew ? (memory ? "思い出の車を追加" : "車を追加") : "車の情報を編集",
+    fields, values: { ...car, startOdometer: car.startOdometer ?? "", endOdometer: car.endOdometer ?? "", isCurrent: car.isCurrent !== false },
+    note: "写真はスマホで追加してください。",
+    deleteLabel: "この車を削除", onDelete: isNew ? null : () => {
+      const t = nowMs();
+      DATA.records.filter((r) => r.carId === car.id).forEach((r) => { DATA.deleted[r.id] = t; });
+      DATA.records = DATA.records.filter((r) => r.carId !== car.id);
+      DATA.cars = DATA.cars.filter((c) => c.id !== car.id); DATA.deleted[car.id] = t; tab = null;
+    },
+    onSave: (v) => {
+      const out = { ...car, ...v, startOdometer: numOrNull(v.startOdometer), endOdometer: numOrNull(v.endOdometer), updatedAt: nowMs() };
+      const i = DATA.cars.findIndex((c) => c.id === out.id);
+      if (i >= 0) DATA.cars[i] = out; else DATA.cars.push(out);
+      tab = out.isCurrent ? out.id : "MEM";
+    },
+  });
+}
+function saveCar(car) { car.updatedAt = nowMs(); const i = DATA.cars.findIndex((c) => c.id === car.id); if (i >= 0) DATA.cars[i] = car; }
+
+function editSpecs(car) {
+  const fields = [];
+  SPEC_GROUPS.forEach(([t, fs]) => { fields.push({ type: "group", label: t }); fs.forEach(([k, l]) => fields.push(TX(k, l))); });
+  fields.push({ type: "group", label: "📝 自分で追加する項目" });
+  fields.push(AR("_custom", "1行に1項目「項目名：内容」の形で", "例：ドラレコのSDカード：microSD 64GB"));
+  const values = { ...(car.specs || {}), _custom: (car.customSpecs || []).map((c) => `${c.label}：${c.value}`).join("\n") };
+  openForm({
+    title: `車両情報（${carName(car)}）`, fields, values,
+    onSave: (v) => {
+      const specs = {}; SPEC_GROUPS.forEach(([, fs]) => fs.forEach(([k]) => { if (v[k]) specs[k] = v[k]; }));
+      const custom = (v._custom || "").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+        const m = l.match(/^(.*?)[：:](.*)$/); return m ? { label: m[1].trim(), value: m[2].trim() } : { label: l, value: "" };
+      });
+      saveCar({ ...car, specs, customSpecs: custom });
+    },
+  });
+}
+
+function editShaken(car) {
+  const fields = SHAKEN.map(([k, l]) => TX(k, l, k === "expiry" ? "例：2027/06/15" : k === "firstReg" ? "例：2019/04" : ""));
+  openForm({
+    title: `車検証（${carName(car)}）`, fields, values: { ...(car.shaken || {}) },
+    note: "QRコードの読み取り・車検証の写真の保存はスマホで行えます。",
+    onSave: (v) => {
+      if (v.expiry && !/^\d{4}\/\d{1,2}\/\d{1,2}$/.test(v.expiry.replace(/[-.]/g, "/"))) { alert("満了日は 2027/06/15 の形で入れてください"); return false; }
+      const sk = {}; Object.entries(v).forEach(([k, val]) => { if (val) sk[k] = k === "expiry" ? val.replace(/[-.]/g, "/") : val; });
+      saveCar({ ...car, shaken: sk });
+    },
+  });
+}
+
+function editComment(car, cm) {
+  const isNew = !cm; cm = cm || { id: uid(), date: nowMs(), text: "" };
+  openForm({
+    title: isNew ? "コメントを追加" : "コメントを編集", fields: [{ k: "date", label: "日付", type: "date" }, { k: "text", label: "思い出・エピソード", type: "area", full: true }],
+    values: cm,
+    onDelete: isNew ? null : () => saveCar({ ...car, comments: (car.comments || []).filter((c) => c.id !== cm.id) }),
+    onSave: (v) => {
+      if (!v.text) { alert("コメントを入れてください"); return false; }
+      const list = (car.comments || []).filter((c) => c.id !== cm.id);
+      list.push({ id: cm.id, date: v.date || nowMs(), text: v.text });
+      saveCar({ ...car, comments: list });
+    },
+  });
+}
+
+function editSettings() {
+  ensureShape();
+  const s = DATA.settings;
+  openForm({
+    title: "設定", values: { licenseExpiry: s.licenseExpiry ?? null, licenseColor: s.licenseColor || "", notifyDays: (s.notifyDays || [30, 7, 1, 0]).map(String) },
+    fields: [{ type: "group", label: "運転免許" }, { k: "licenseExpiry", label: "有効期限", type: "date" }, CH("licenseColor", "免許の色", ["グリーン", "ブルー", "ゴールド"]),
+      { type: "group", label: "お知らせのタイミング（スマホの通知）" },
+      { k: "notifyDays", label: "期限の何日前に通知するか", type: "multi", opts: [[60, "60日前"], [30, "30日前"], [14, "14日前"], [7, "7日前"], [3, "3日前"], [1, "1日前"], [0, "当日"]].map(([a, b]) => [String(a), b]) }],
+    onSave: (v) => {
+      DATA.settings = { ...s, licenseExpiry: v.licenseExpiry, licenseColor: v.licenseColor, notifyDays: v.notifyDays.map(Number).sort((a, b) => b - a), updatedAt: nowMs() };
+    },
+  });
+}
+$("#btnSettings").onclick = () => { if (!DATA) { toast("先にデータを読み込むか、PCから始めてください"); return; } editSettings(); };
+
+// ---------- 注意ポイント（地図） ----------
+const KINDS = ["取締り", "オービス", "速度が変わる", "一時停止", "危ない所", "その他"];
+const KIND_COLOR = { "取締り": "#d32f2f", "オービス": "#8e24aa", "速度が変わる": "#1e88e5", "一時停止": "#f4511e", "危ない所": "#ffa000", "その他": "#546e7a" };
+let MAP = null;
+function pointsView() {
+  const pts = (DATA.points || []).slice().sort((a, b) => (a.name || "").localeCompare(b.name || "", "ja"));
+  return `<div class="card"><h3>📍 注意ポイント <span class="muted">スマホの「運転モード」で、近づくと音声でお知らせします</span></h3>
+    <div style="display:flex;gap:8px;margin-bottom:8px"><input id="addrQ" type="text" placeholder="住所や地名で地図を移動（例：横浜市西区みなとみらい）" style="flex:1;font:inherit;padding:7px 9px;border:1px solid #c9d2dc;border-radius:8px">
+      <button id="addrGo">移動</button></div>
+    <div class="pts"><div><div id="map"></div><div class="muted" style="margin-top:4px">地図をクリックすると、その場所を登録できます。</div></div>
+    <div class="ptlist">${pts.length ? pts.map((p) => `<div class="pt" data-pt="${p.id}"><b style="color:${KIND_COLOR[p.kind] || "#546e7a"}">●</b> <b>${esc(p.kind)}：${esc(p.name || "（名前なし）")}</b>${p.enabled === false ? ' <span class="tag">お知らせしない</span>' : ""}
+      <div class="muted">${[p.speedLimit ? `制限 ${p.speedLimit}km/h` : "", `${p.radius || 300}m手前で通知`, p.memo || ""].filter(Boolean).join("　")}</div></div>`).join("") : '<div class="empty">まだ登録がありません。地図をクリックして登録してください。</div>'}</div></div></div>`;
+}
+function initMap() {
+  const el = document.getElementById("map"); if (!el) return;
+  if (!window.L) { el.innerHTML = '<div class="empty" style="padding:20px">地図を読み込めませんでした。インターネットに接続してから開き直してください。</div>'; return; }
+  const pts = DATA.points || [];
+  MAP = L.map(el);
+  L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", { maxZoom: 18, attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院タイル</a>' }).addTo(MAP);
+  if (pts.length) MAP.fitBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lon])).pad(0.3), { maxZoom: 15 });
+  else MAP.setView([35.681, 139.767], 11);
+  pts.forEach((p) => {
+    const col = KIND_COLOR[p.kind] || "#546e7a";
+    L.circle([p.lat, p.lon], { radius: p.radius || 300, color: col, weight: 2, fillOpacity: p.enabled === false ? 0.05 : 0.18 }).addTo(MAP).on("click", (e) => { L.DomEvent.stop(e); editPoint(p); });
+    L.circleMarker([p.lat, p.lon], { radius: 7, color: "#fff", weight: 2, fillColor: col, fillOpacity: 1 }).addTo(MAP)
+      .bindTooltip(`${p.kind}：${p.name || ""}`).on("click", (e) => { L.DomEvent.stop(e); editPoint(p); });
+  });
+  MAP.on("click", (e) => editPoint(null, e.latlng.lat, e.latlng.lng));
+  document.querySelectorAll("[data-pt]").forEach((d) => d.onclick = () => { const p = pts.find((q) => q.id === d.dataset.pt); MAP.setView([p.lat, p.lon], 16); editPoint(p); });
+  const go = async () => {
+    const q = $("#addrQ").value.trim(); if (!q) return;
+    try {
+      const r = await fetch("https://msearch.gsi.go.jp/address-search/AddressSearch?q=" + encodeURIComponent(q));
+      const j = await r.json();
+      if (!j.length) { toast("見つかりませんでした"); return; }
+      const [lon, lat] = j[0].geometry.coordinates; MAP.setView([lat, lon], 16); toast(j[0].properties.title);
+    } catch { toast("住所検索に失敗しました"); }
+  };
+  $("#addrGo").onclick = go; $("#addrQ").onkeydown = (e) => { if (e.key === "Enter") go(); };
+}
+function editPoint(p, lat, lon) {
+  ensureShape();
+  const isNew = !p;
+  p = p || { id: uid(), name: "", lat, lon, radius: 300, kind: "取締り", speedLimit: null, memo: "", enabled: true };
+  openForm({
+    title: isNew ? "注意ポイントを登録" : "注意ポイントを編集",
+    fields: [TX("name", "名前", "例：○○交差点の先、△△バイパス下り"), CH("kind", "種類", KINDS), NM("speedLimit", "制限速度（km/h・わかれば）"),
+      CH("radius", "何m手前で知らせるか（一般道200〜300m・高速800〜1000mがおすすめ）", ["100", "200", "300", "500", "800", "1000"]), AR("memo", "メモ", "例：朝の通勤時間によくやっている"), BL("enabled", "お知らせする")],
+    values: { ...p, speedLimit: p.speedLimit ?? "", radius: String(p.radius || 300), enabled: p.enabled !== false },
+    note: `位置：${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`,
+    onDelete: isNew ? null : () => { DATA.points = DATA.points.filter((q) => q.id !== p.id); DATA.deleted[p.id] = nowMs(); },
+    onSave: (v) => {
+      const out = { ...p, name: v.name, kind: v.kind || "その他", speedLimit: numOrNull(v.speedLimit), radius: numOrNull(v.radius) || 300, memo: v.memo, enabled: v.enabled, updatedAt: nowMs() };
+      const i = DATA.points.findIndex((q) => q.id === out.id);
+      if (i >= 0) DATA.points[i] = out; else DATA.points.push(out);
+    },
+  });
+}
+
+// ---------- ボタンと入力画面をつなぐ ----------
+function bindEdit(root) {
+  const car = (id) => DATA.cars.find((c) => c.id === id);
+  root.querySelectorAll("[data-add]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); editRec(null, b.dataset.add, b.dataset.car); });
+  root.querySelectorAll("[data-rec]").forEach((b) => b.onclick = (e) => {
+    e.stopPropagation(); const r = DATA.records.find((q) => q.id === b.dataset.rec); if (r) editRec(r, r.category, r.carId);
+  });
+  root.querySelectorAll("[data-comment]").forEach((b) => b.onclick = () => {
+    const [cid, mid] = b.dataset.comment.split("|"); const c = car(cid); if (c) editComment(c, (c.comments || []).find((m) => m.id === mid));
+  });
+  root.querySelectorAll("[data-act]").forEach((b) => b.onclick = (e) => {
+    e.stopPropagation();
+    const c = car(b.dataset.id);
+    switch (b.dataset.act) {
+      case "addCar": editCar(null, false); break;
+      case "addMemory": editCar(null, true); break;
+      case "editCar": editCar(c); break;
+      case "editSpecs": editSpecs(c); break;
+      case "editShaken": editShaken(c); break;
+      case "addComment": editComment(c, null); break;
+    }
+  });
+}
+
 // ---------- 起動 ----------
-try { const s = localStorage.getItem("kt-data"); if (s) DATA = JSON.parse(s); } catch { DATA = null; }
+try { const s = localStorage.getItem("kt-data"); if (s) { DATA = JSON.parse(s); ensureShape(); } } catch { DATA = null; }
 updateNotifyBtn();
 render();
 checkNotify();
