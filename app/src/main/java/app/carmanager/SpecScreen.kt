@@ -102,7 +102,7 @@ object Specs {
                 SpecField("fuelTank", "燃料タンク容量・油種", "例：40L レギュラー"),
                 SpecField("fuelSide", "給油口の位置", "例：左側"),
                 SpecField("dimensions", "全長・全幅・全高", "例：3995×1695×1515mm"),
-                SpecField("color", "カラー・カラーコード", "例：プラチナホワイト・パール NH883P"),
+                SpecField("color", "カラーの補足（ツートン・内装色など）", "例：ルーフ ブラック、内装 ベージュ"),
                 SpecField("grade", "グレード・型式", "例：e:HEV HOME / 6AA-GR3"),
                 SpecField("jack", "ジャッキアップポイント・工具の場所"),
             )

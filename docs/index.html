@@ -141,13 +141,13 @@
 const DAY = 86400000;
 const CAT = {
   OIL: "エンジンオイル", CVT: "CVT・ATフルード", AIR_FILTER: "エアクリーナー", AC_FILTER: "エアコンフィルター",
-  WIPER: "ワイパー", INSPECTION: "車検・点検", INSURANCE: "自動車保険", ETC: "ETC車載器", ETC_CARD: "ETCカード", RESERVATION: "修理予約",
+  WIPER: "ワイパー", INSPECTION: "車検・点検", INSURANCE: "自動車保険", ETC: "ETC車載器", ETC_CARD: "ETCカード", MOD: "改造・オプション", RESERVATION: "修理予約",
   REPAIR: "修理", BREAKDOWN: "故障", ACCIDENT: "事故", FUEL: "給油・燃費",
 };
-const ICON = { OIL: "🛢", CVT: "⚙", AIR_FILTER: "🌬", AC_FILTER: "❄", WIPER: "🌧", INSPECTION: "📋", INSURANCE: "🛡", ETC: "📟", ETC_CARD: "💳",
+const ICON = { OIL: "🛢", CVT: "⚙", AIR_FILTER: "🌬", AC_FILTER: "❄", WIPER: "🌧", INSPECTION: "📋", INSURANCE: "🛡", ETC: "📟", ETC_CARD: "💳", MOD: "🧩",
   RESERVATION: "📅", REPAIR: "🔧", BREAKDOWN: "⚠", ACCIDENT: "🚨", FUEL: "⛽" };
 const MAINT = ["OIL", "CVT", "AIR_FILTER", "AC_FILTER", "WIPER", "INSPECTION", "INSURANCE", "ETC_CARD"];
-const ORDER = ["INSPECTION", "INSURANCE", "ETC", "ETC_CARD", "OIL", "CVT", "AIR_FILTER", "AC_FILTER", "WIPER", "RESERVATION", "REPAIR", "BREAKDOWN", "FUEL", "ACCIDENT"];
+const ORDER = ["INSPECTION", "INSURANCE", "ETC", "ETC_CARD", "MOD", "OIL", "CVT", "AIR_FILTER", "AC_FILTER", "WIPER", "RESERVATION", "REPAIR", "BREAKDOWN", "FUEL", "ACCIDENT"];
 // 種類ごとの追加項目（キー: 表示名）。true/false の項目は表示名だけ出す。
 const FIELDS = {
   OIL: { element: "エレメント交換", oilType: "オイル", amount: "量(L)" },
@@ -159,12 +159,13 @@ const FIELDS = {
   INSURANCE: { policyNo: "証券番号", phone: "事故受付", roadPhone: "ロードサービス", lawyerRider: "弁護士特約", vehicle: "車両保険", plan: "補償", contractOdo: "契約時の距離(km)", limitKm: "契約距離(km)" },
   ETC: { mgmtNo: "車載器管理番号", etcType: "種類", maker: "メーカー・型番", serial: "シリアル", modelNo: "型式登録番号" },
   ETC_CARD: { kind: "種類", last4: "下4桁", holder: "名義", phone: "電話" },
+  MOD: { modType: "種類", item: "品名", source: "取り付け", state: "状態", legal: "車検", warranty: "保証", removed: "取り外した部品" },
   RESERVATION: { content: "内容", phone: "電話", done: "完了" },
   REPAIR: { content: "内容", warranty: "保証" },
   BREAKDOWN: { symptom: "症状", lampColor: "警告灯の色", lamp: "警告灯", drivable: "走行", smoke: "煙・におい", brake: "ブレーキ・ハンドル異常", overheat: "オーバーヒート", leak: "液もれ", when: "いつ", freq: "頻度", status: "状態", aiAnswer: "AIの回答" },
   FUEL: { liters: "給油量(L)", unitPrice: "単価", fuelType: "油種" },
 };
-const PLACE = { ETC: "セットアップ店", ETC_CARD: "カード会社", INSURANCE: "保険会社", FUEL: "スタンド", INSPECTION: "お店", RESERVATION: "お店", REPAIR: "お店", BREAKDOWN: "発生場所" };
+const PLACE = { MOD: "取り付けた店", ETC: "セットアップ店", ETC_CARD: "カード会社", INSURANCE: "保険会社", FUEL: "スタンド", INSPECTION: "お店", RESERVATION: "お店", REPAIR: "お店", BREAKDOWN: "発生場所" };
 const NEXT = { INSURANCE: "満期日", INSPECTION: "次回期限", ETC_CARD: "有効期限" };
 
 let DATA = null;
@@ -250,7 +251,7 @@ const SPEC_GROUPS = [
   ["🔋 バッテリー・電装", [["battery","バッテリー"],["headlight","ヘッドライト"],["fog","フォグランプ"],["bulbs","その他の電球"],["keyBattery","キーの電池"],["fuse","ヒューズ"]]],
   ["🛢 オイル・液体", [["engineOil","エンジンオイル（粘度・規格）"],["engineOilBrand","エンジンオイル（銘柄）"],["engineOilQty","オイル量"],["oilFilter","オイルフィルター"],["atf","AT・CVTフルード"],["diff","デフオイル"],["transfer","トランスファーオイル"],["brakeFluid","ブレーキフルード"],["coolant","冷却水（LLC）"],["washer","ウォッシャー液"]]],
   ["🔧 消耗品・部品", [["wiperDriver","ワイパー（運転席）"],["wiperPassenger","ワイパー（助手席）"],["wiperRear","ワイパー（リア）"],["airFilter","エアクリーナー"],["acFilter","エアコンフィルター"],["plug","スパークプラグ"],["padFront","ブレーキパッド（前）"],["padRear","ブレーキパッド・シュー（後）"],["belt","ベルト類"]]],
-  ["📝 その他", [["fuelTank","燃料タンク容量・油種"],["fuelSide","給油口の位置"],["dimensions","全長・全幅・全高"],["color","カラー・カラーコード"],["grade","グレード・型式"],["jack","ジャッキアップポイント・工具"]]],
+  ["📝 その他", [["fuelTank","燃料タンク容量・油種"],["fuelSide","給油口の位置"],["dimensions","全長・全幅・全高"],["color","カラーの補足（ツートン・内装色など）"],["grade","グレード・型式"],["jack","ジャッキアップポイント・工具"]]],
 ];
 function specCard(car) {
   const sp = car.specs || {}, custom = (car.customSpecs || []).filter((c) => c.label || c.value);
@@ -478,7 +479,8 @@ function carView(car) {
   const yearCost = DATA.records.filter((r) => r.carId === id && r.category !== "RESERVATION" && new Date(r.date).getFullYear() === thisYear).reduce((a, r) => a + (r.cost || 0), 0);
   let h = `<div class="card"><div class="carhead">${photoTag(car)}
     <div style="flex:1"><h2 style="margin:0;display:flex;align-items:center;gap:10px">${esc(carName(car))}<button class="mini" data-act="editCar" data-id="${car.id}">車の情報を編集</button></h2>
-      <div class="muted">${esc([car.maker, car.model, car.year, car.color, car.plate].filter(Boolean).join("　"))}</div>
+      <div class="muted">${esc([car.maker, car.model, car.year, car.plate].filter(Boolean).join("　"))}</div>
+      ${car.color || car.colorCode ? `<div style="margin-top:2px">🎨 ${esc(car.color || "")}${car.colorCode ? `　<b>カラーNo. ${esc(car.colorCode)}</b>` : ""}</div>` : ""}
       <div class="stats" style="margin-top:8px">
         <div class="stat"><div class="k">走行距離</div><div class="v">${odo != null ? fNum(odo) + " km" : "—"}</div></div>
         <div class="stat"><div class="k">平均燃費</div><div class="v" style="color:var(--ok)">${eco.avg ? eco.avg.toFixed(1) + " km/L" : "—"}</div></div>
@@ -827,6 +829,10 @@ const EXTRA = {
     NM("contractOdo", "契約時の走行距離(km)"), NM("limitKm", "契約の走行距離(km)（例：5000）")],
   ETC: [TX("mgmtNo", "車載器管理番号（19桁）", "例：12345-123456789-12345"), CH("etcType", "種類", ["ETC", "ETC2.0"]), TX("maker", "メーカー・型番"), TX("serial", "シリアル番号"), TX("modelNo", "型式登録番号")],
   ETC_CARD: [CH("kind", "カードの種類", ["クレジット一体型", "ETC専用カード", "ETCパーソナルカード", "法人カード"]), TX("last4", "カード番号の下4桁（全部は入れないでください）"), TX("holder", "名義"), TX("phone", "カード会社の電話番号")],
+  MOD: [CH("modType", "種類", ["ドラレコ", "ナビ・オーディオ", "スピーカー", "ETC・電装", "ライト・LED", "エアロ・スポイラー", "ホイール", "タイヤ", "マフラー", "サスペンション・車高調", "ブレーキ", "内装・シート", "フィルム・コーティング", "セキュリティ", "キャリア・ヒッチ", "その他"]),
+    TX("item", "品名・メーカー・型番", "例：コムテック ZDR035（前後2カメラ）"), CH("source", "取り付け", ["新車時の純正オプション", "ディーラーオプション", "社外品（お店で取り付け）", "自分で取り付け"]),
+    CH("state", "今の状態", ["付いている", "取り外した", "純正に戻した"]), CH("legal", "車検", ["車検対応", "要確認・非対応", "関係なし"]), TX("warranty", "保証", "例：1年保証 〜2027/12"),
+    TX("removed", "取り外した部品・保管場所", "例：純正マフラーは物置に保管")],
   RESERVATION: [TX("content", "予約内容", "例：異音の点検、タイヤ交換"), TX("phone", "お店の電話番号"), BL("done", "完了した")],
   REPAIR: [AR("content", "修理内容"), TX("warranty", "保証", "例：部品6ヶ月保証")],
   BREAKDOWN: [AR("symptom", "症状", "例：エンジンをかけるとキュルキュル音がする"), CH("lampColor", "警告灯の色", ["赤", "黄・オレンジ", "緑・青", "点灯なし"]), TX("lamp", "点灯した警告灯"),
@@ -842,10 +848,10 @@ const EXTRA = {
     BL("zeroFault", "自分は止まっていた・過失がないと思う（もらい事故）"), BL("dispute", "相手と言い分が食い違っている"), BL("otherUninsured", "相手が任意保険に入っていない"), BL("hitAndRun", "ひき逃げ・当て逃げされた"),
     AR("description", "事故の様子（時系列で）"), AR("aiAnswer", "AIの回答（貼り付け）")],
 };
-const DATE_LABEL = { INSURANCE: "契約開始日", ETC: "セットアップ日", ETC_CARD: "発行・更新日", RESERVATION: "予約日時", BREAKDOWN: "発生日", FUEL: "給油日", INSPECTION: "実施日", REPAIR: "修理日", ACCIDENT: "発生日時" };
-const PLACE_LABEL = { INSURANCE: "保険会社", ETC: "セットアップした店", ETC_CARD: "カード会社", FUEL: "ガソリンスタンド", INSPECTION: "車検・点検をしたお店", RESERVATION: "整備工場・お店", REPAIR: "整備工場・お店", BREAKDOWN: "発生場所", ACCIDENT: "場所" };
+const DATE_LABEL = { MOD: "取り付け日", INSURANCE: "契約開始日", ETC: "セットアップ日", ETC_CARD: "発行・更新日", RESERVATION: "予約日時", BREAKDOWN: "発生日", FUEL: "給油日", INSPECTION: "実施日", REPAIR: "修理日", ACCIDENT: "発生日時" };
+const PLACE_LABEL = { MOD: "取り付けた店", INSURANCE: "保険会社", ETC: "セットアップした店", ETC_CARD: "カード会社", FUEL: "ガソリンスタンド", INSPECTION: "車検・点検をしたお店", RESERVATION: "整備工場・お店", REPAIR: "整備工場・お店", BREAKDOWN: "発生場所", ACCIDENT: "場所" };
 const NEXT_LABEL = { INSURANCE: "満期日", ETC_CARD: "有効期限（月）", INSPECTION: "次回の期限（車検証の有効期間など）" };
-const COST_LABEL = { ETC_CARD: "年会費(円)", ETC: "購入・セットアップ費用(円)", INSURANCE: "保険料(円/年)", FUEL: "金額(円)（空欄なら自動計算）", RESERVATION: "見積もり(円)" };
+const COST_LABEL = { MOD: "部品代＋工賃(円)", ETC_CARD: "年会費(円)", ETC: "購入・セットアップ費用(円)", INSURANCE: "保険料(円/年)", FUEL: "金額(円)（空欄なら自動計算）", RESERVATION: "見積もり(円)" };
 const HAS_KM = ["OIL", "CVT", "AIR_FILTER", "AC_FILTER"];
 const NO_ODO = ["INSURANCE", "RESERVATION", "ETC", "ETC_CARD"];
 const DEF_MONTHS = { OIL: 6, AIR_FILTER: 24, AC_FILTER: 12, WIPER: 12, INSURANCE: 12 };
@@ -918,7 +924,7 @@ function editCar(car, memory) {
   const isNew = !car;
   if (isNew && DATA.cars.length >= 100) { alert("登録できるのは100台までです"); return; }
   car = car || { id: uid(), name: "", isCurrent: !memory, photos: [], comments: [], specs: {}, customSpecs: [], shaken: {}, shakenPhotos: [] };
-  const fields = [TX("name", "愛称・呼び名", "例：白いフィット"), TX("maker", "メーカー"), TX("model", "車種"), TX("year", "年式", "例：2019年"), TX("plate", "ナンバー"), TX("color", "色"),
+  const fields = [TX("name", "愛称・呼び名", "例：白いフィット"), TX("maker", "メーカー"), TX("model", "車種"), TX("year", "年式", "例：2019年"), TX("plate", "ナンバー"), TX("color", "色", "例：プラチナホワイト・パール"), TX("colorCode", "カラーナンバー（カラーコード）", "例：NH883P、070、1F7"),
     NM("startOdometer", "乗り始めたときの走行距離(km)"), { k: "purchaseDate", label: "乗り始めた日", type: "date" }, BL("isCurrent", "いま乗っている車"),
     { k: "releaseDate", label: "手放した日（思い出の車）", type: "date" }, NM("endOdometer", "手放したときの走行距離(km)"), AR("memo", "思い出・メモ")];
   openForm({

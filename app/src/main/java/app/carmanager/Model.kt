@@ -17,6 +17,7 @@ enum class Category(val label: String, val defaultMonths: Int, val defaultKm: In
     INSURANCE("自動車保険", 12, 0),
     ETC("ETC車載器", 0, 0),
     ETC_CARD("ETCカード", 0, 0),
+    MOD("改造・オプション", 0, 0),
     RESERVATION("修理予約", 0, 0),
     REPAIR("修理", 0, 0),
     BREAKDOWN("故障", 0, 0),
@@ -52,6 +53,8 @@ data class Car(
     val year: String = "",
     val plate: String = "",
     val color: String = "",
+    /** カラーナンバー（カラーコード）。タッチペン・板金・パーツ注文で使う。 */
+    val colorCode: String = "",
     val purchaseDate: Long? = null,
     val releaseDate: Long? = null,
     val isCurrent: Boolean = true,
@@ -84,7 +87,7 @@ data class Car(
 
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("name", name).put("maker", maker).put("model", model)
-        .put("year", year).put("plate", plate).put("color", color)
+        .put("year", year).put("plate", plate).put("color", color).put("colorCode", colorCode)
         .putOpt("purchaseDate", purchaseDate).putOpt("releaseDate", releaseDate)
         .put("isCurrent", isCurrent).putOpt("startOdometer", startOdometer)
         .put("memo", memo).putOpt("photo", photo)
@@ -106,6 +109,7 @@ data class Car(
             year = o.optString("year"),
             plate = o.optString("plate"),
             color = o.optString("color"),
+            colorCode = o.optString("colorCode"),
             purchaseDate = o.optLongOrNull("purchaseDate"),
             releaseDate = o.optLongOrNull("releaseDate"),
             isCurrent = o.optBoolean("isCurrent", true),

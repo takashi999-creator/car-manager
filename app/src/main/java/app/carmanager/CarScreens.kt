@@ -289,7 +289,9 @@ fun CarEditScreen(nav: Navigator, carId: String?, memory: Boolean = false) {
             Field("車種", c.model, { c = c.copy(model = it) })
             Field("年式", c.year, { c = c.copy(year = it) }, placeholder = "例：2019年")
             Field("ナンバー", c.plate, { c = c.copy(plate = it) })
-            Field("色", c.color, { c = c.copy(color = it) })
+            Field("色", c.color, { c = c.copy(color = it) }, placeholder = "例：プラチナホワイト・パール")
+            Field("カラーナンバー（カラーコード）", c.colorCode, { c = c.copy(colorCode = it) }, placeholder = "例：NH883P、070、1F7")
+            Text("カラーナンバーは、運転席ドアを開けたところや、エンジンルームのコーションプレート（車体番号のラベル）に書かれています。タッチペンや板金の注文に使います。", style = MaterialTheme.typography.bodySmall)
             Field("乗り始めたときの走行距離(km)", odoText, { odoText = it }, number = true)
             DateField("乗り始めた日", c.purchaseDate, { c = c.copy(purchaseDate = it) })
             SwitchRow("いま乗っている車", c.isCurrent) { c = c.copy(isCurrent = it) }
@@ -324,7 +326,7 @@ fun CarEditScreen(nav: Navigator, carId: String?, memory: Boolean = false) {
 
 private val TILE_ORDER = listOf(
     Category.OIL, Category.CVT, Category.AIR_FILTER, Category.AC_FILTER, Category.WIPER,
-    Category.INSPECTION, Category.INSURANCE, Category.ETC, Category.ETC_CARD, Category.RESERVATION, Category.REPAIR,
+    Category.INSPECTION, Category.INSURANCE, Category.ETC, Category.ETC_CARD, Category.MOD, Category.RESERVATION, Category.REPAIR,
     Category.BREAKDOWN, Category.ACCIDENT, Category.FUEL,
 )
 
@@ -355,6 +357,9 @@ fun LazyListScope.carDashboard(nav: Navigator, data: AppData, carId: String) {
                 val sub = listOf(car.maker, car.model, car.year).filter { it.isNotBlank() }.joinToString(" ")
                 if (sub.isNotBlank() && sub != car.displayName()) Text(sub)
                 if (car.plate.isNotBlank()) Text(car.plate)
+                if (car.color.isNotBlank() || car.colorCode.isNotBlank()) {
+                    Text("🎨 " + listOf(car.color, car.colorCode.takeIf { it.isNotBlank() }?.let { "カラーNo. $it" }).filter { !it.isNullOrBlank() }.joinToString("　"))
+                }
                 Text("走行距離 ${odo?.let { fmtNum(it) + " km" } ?: "未記録"}", fontWeight = FontWeight.Bold)
                 averageEconomy(data.recordsOf(carId, Category.FUEL))?.let { Text("平均燃費 %.1f km/L".format(it), color = Ok) }
                 if (!car.isCurrent) Text("思い出の車", color = Color(0xFFD81B60))

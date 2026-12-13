@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Opacity
@@ -68,6 +69,7 @@ fun categoryIcon(c: Category): ImageVector = when (c) {
     Category.INSURANCE -> Icons.Default.Security
     Category.ETC -> Icons.Default.Memory
     Category.ETC_CARD -> Icons.Default.CreditCard
+    Category.MOD -> Icons.Default.Extension
     Category.RESERVATION -> Icons.Default.EventAvailable
     Category.REPAIR -> Icons.Default.Build
     Category.BREAKDOWN -> Icons.Default.ReportProblem
@@ -164,12 +166,25 @@ fun extraFields(c: Category): List<XF> = when (c) {
     )
     Category.ACCIDENT -> emptyList()
     Category.ODO -> emptyList()
+    Category.MOD -> listOf(
+        XF.Choice("modType", "種類", listOf(
+            "ドラレコ", "ナビ・オーディオ", "スピーカー", "ETC・電装", "ライト・LED", "エアロ・スポイラー", "ホイール", "タイヤ",
+            "マフラー", "サスペンション・車高調", "ブレーキ", "内装・シート", "フィルム・コーティング", "セキュリティ", "キャリア・ヒッチ", "その他",
+        )),
+        XF.Txt("item", "品名・メーカー・型番", "例：コムテック ZDR035（前後2カメラ）"),
+        XF.Choice("source", "取り付け", listOf("新車時の純正オプション", "ディーラーオプション", "社外品（お店で取り付け）", "自分で取り付け")),
+        XF.Choice("state", "今の状態", listOf("付いている", "取り外した", "純正に戻した")),
+        XF.Choice("legal", "車検", listOf("車検対応", "要確認・非対応", "関係なし")),
+        XF.Txt("warranty", "保証", "例：1年保証 〜2027/12"),
+        XF.Txt("removed", "取り外した部品・保管場所", "例：純正マフラーは物置に保管"),
+    )
 }
 
 fun placeLabel(c: Category) = when (c) {
     Category.INSURANCE -> "保険会社"
     Category.ETC -> "セットアップした店"
     Category.ETC_CARD -> "カード会社"
+    Category.MOD -> "取り付けた店"
     Category.FUEL -> "ガソリンスタンド"
     Category.INSPECTION -> "車検・点検をしたお店"
     Category.RESERVATION, Category.REPAIR -> "整備工場・お店"
@@ -181,6 +196,7 @@ fun dateLabel(c: Category) = when (c) {
     Category.INSURANCE -> "契約開始日"
     Category.ETC -> "セットアップ日"
     Category.ETC_CARD -> "発行・更新日"
+    Category.MOD -> "取り付け日"
     Category.RESERVATION -> "予約日時"
     Category.BREAKDOWN -> "発生日"
     Category.FUEL -> "給油日"
@@ -198,7 +214,7 @@ fun nextLabel(c: Category) = when (c) {
 
 fun hasNext(c: Category) = c in listOf(Category.OIL, Category.CVT, Category.AIR_FILTER, Category.AC_FILTER, Category.WIPER, Category.INSPECTION, Category.INSURANCE, Category.ETC_CARD)
 fun hasNextKm(c: Category) = c in listOf(Category.OIL, Category.CVT, Category.AIR_FILTER, Category.AC_FILTER)
-fun hasMedia(c: Category) = c in listOf(Category.REPAIR, Category.BREAKDOWN, Category.RESERVATION, Category.INSPECTION, Category.INSURANCE, Category.OIL, Category.ETC)
+fun hasMedia(c: Category) = c in listOf(Category.REPAIR, Category.BREAKDOWN, Category.RESERVATION, Category.INSPECTION, Category.INSURANCE, Category.OIL, Category.ETC, Category.MOD)
 
 fun summary(r: Rec): String {
     val parts = mutableListOf<String>()
@@ -411,7 +427,7 @@ fun RecEditScreen(nav: Navigator, carId: String, cat: Category, recId: String?) 
                 }
             }
             Field(
-                when (cat) { Category.ETC_CARD -> "年会費(円)"; Category.ETC -> "購入・セットアップ費用(円)"; Category.INSURANCE -> "保険料(円/年)"; Category.FUEL -> "金額(円)（空欄なら自動計算）"; Category.RESERVATION -> "見積もり(円)"; else -> "費用(円)" },
+                when (cat) { Category.ETC_CARD -> "年会費(円)"; Category.ETC -> "購入・セットアップ費用(円)"; Category.MOD -> "部品代＋工賃(円)"; Category.INSURANCE -> "保険料(円/年)"; Category.FUEL -> "金額(円)（空欄なら自動計算）"; Category.RESERVATION -> "見積もり(円)"; else -> "費用(円)" },
                 cost, { cost = it }, number = true,
             )
             if (hasNext(cat)) {
@@ -446,6 +462,7 @@ fun RecEditScreen(nav: Navigator, carId: String, cat: Category, recId: String?) 
                     title = when (cat) {
                         Category.BREAKDOWN -> "症状を記録（動画・異音の録音が整備工場に伝わりやすいです）"
                         Category.ETC -> "車載器ラベルの写真（管理番号が読めるように撮影）"
+                        Category.MOD -> "取り付けたパーツ・説明書・保証書の写真"
                         else -> "写真・動画・録音"
                     },
                 )
