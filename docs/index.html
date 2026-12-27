@@ -668,7 +668,13 @@ function toast(msg) {
   document.body.appendChild(t); setTimeout(() => t.remove(), 3500);
 }
 function persist(dirty = true) {
-  try { localStorage.setItem("kt-data", JSON.stringify(DATA)); } catch { toast("このPCへの保存に失敗しました（容量オーバーの可能性）"); }
+  // 写真の縮小版で容量オーバーになったら、写真を減らして保存し直す（記録の文字は必ず残す）
+  const tries = [DATA, { ...DATA, memoryPhotos: {} }, { ...DATA, memoryPhotos: {}, carPhotos: {} }];
+  let ok = false;
+  for (let i = 0; i < tries.length && !ok; i++) {
+    try { localStorage.setItem("kt-data", JSON.stringify(tries[i])); ok = true; if (i > 0) toast("PCの保存容量が足りないため、写真の表示を省いて保存しました"); } catch {}
+  }
+  if (!ok) toast("このPCへの保存に失敗しました。ブラウザの保存容量がいっぱいの可能性があります");
   if (dirty) { try { localStorage.setItem("kt-dirty", "1"); } catch {} }
   updateDirty();
 }
@@ -687,6 +693,8 @@ function startEmpty() {
 
 // ---------- 統合（スマホと同じ考え方：同じIDは新しい方、削除の記録が新しければ消す） ----------
 function mergeData(a, b) {
+  // スマホから届いたファイル（PCで保存したものではない）なら、変更時刻が同じ・不明のときはスマホの内容を優先する
+  const phoneWinsTie = !b.pcSavedAt;
   const del = { ...(a.deleted || {}) };
   for (const [k, v] of Object.entries(b.deleted || {})) del[k] = Math.max(del[k] || 0, v);
   let added = 0, updated = 0;
@@ -696,7 +704,8 @@ function mergeData(a, b) {
       const c = m.get(o.id);
       const dead = del[o.id] != null && del[o.id] >= (o.updatedAt || 0);
       if (!c) { m.set(o.id, o); if (!dead) added++; }
-      else if ((o.updatedAt || 0) > (c.updatedAt || 0)) { m.set(o.id, o); if (!dead) updated++; }
+      else if ((o.updatedAt || 0) > (c.updatedAt || 0) ||
+        (phoneWinsTie && (o.updatedAt || 0) === (c.updatedAt || 0) && JSON.stringify(o) !== JSON.stringify(c))) { m.set(o.id, o); if (!dead) updated++; }
     }
     return [...m.values()].filter((o) => del[o.id] == null || del[o.id] < (o.updatedAt || 0));
   };
@@ -706,7 +715,7 @@ function mergeData(a, b) {
   const keep = (A, B) => (A || []).filter((o) => !B.some((n) => n.id === o.id)).length;
   const removed = keep(a.cars, cars) + keep(a.records, records) + keep(a.points, points);
   const sa = a.settings || {}, sb = b.settings || {};
-  const settings = (sb.updatedAt || 0) > (sa.updatedAt || 0) ? { ...sb, selectedCarId: sa.selectedCarId } : sa;
+  const settings = (sb.updatedAt || 0) > (sa.updatedAt || 0) || (phoneWinsTie && (sb.updatedAt || 0) === (sa.updatedAt || 0)) ? { ...sb, selectedCarId: sa.selectedCarId } : sa;
   return {
     data: {
       ...a, version: 2, cars, records, points, settings, deleted: del,
