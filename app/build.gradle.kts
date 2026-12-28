@@ -12,8 +12,8 @@ android {
         applicationId = "app.carmanager"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.10.0"
+        versionCode = 13
+        versionName = "1.11.0"
     }
 
     // テスト用の固定署名鍵（上書きインストールできるようにするため）。配布用の鍵ではありません。

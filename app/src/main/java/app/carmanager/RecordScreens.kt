@@ -468,6 +468,9 @@ fun RecEditScreen(nav: Navigator, carId: String, cat: Category, recId: String?) 
                 )
             }
             if (cat == Category.BREAKDOWN) {
+                OutlinedButton(onClick = { nav.go(Nav.Diag(carId)) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("🩺 故障診断を開く（症状から診断・OBD2で故障コードを読む）")
+                }
                 BreakdownHelp(carId, r, ::build) { ans -> r = r.copy(extras = r.extras + ("aiAnswer" to ans)) }
             }
             Button(onClick = { save() }, modifier = Modifier.fillMaxWidth()) { Text("保存") }
