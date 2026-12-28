@@ -10,7 +10,7 @@ data class DtcInfo(val title: String, val level: Int, val note: String)
 object DtcDb {
     private fun i(t: String, l: Int, n: String) = DtcInfo(t, l, n)
 
-    private val MAP: Map<String, DtcInfo> = buildMap {
+    internal val MAP: Map<String, DtcInfo> = buildMap {
         // カム・バルブタイミング
         listOf("P0010", "P0013", "P0020", "P0023").forEach { put(it, i("カムシャフトの位置調整（VVT）の回路の異常", 2, "オイルの量・汚れで起きることもあります。オイル交換時期も確認を")) }
         listOf("P0011", "P0014", "P0021", "P0024").forEach { put(it, i("カムシャフトのタイミングがずれている（VVT）", 2, "オイル不足・劣化、VVTの部品の不良が多い原因です")) }
