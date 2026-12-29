@@ -4,15 +4,11 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.media.ExifInterface
 import android.net.Uri
@@ -33,8 +29,6 @@ import kotlin.coroutines.resumeWithException
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-
-enum class Backdrop(val label: String) { NONE("そのまま"), STUDIO("白スタジオ"), SKY("青空"), SUNSET("夕焼け"), NIGHT("夜"), PHOTO("写真から") }
 
 /** 撮影モードの画像処理（すべて端末内で処理）。 */
 object PhotoFx {
@@ -133,94 +127,28 @@ object PhotoFx {
 
     // ---------- 背景 ----------
 
-    fun backdrop(kind: Backdrop, w: Int, h: Int, photo: Bitmap?): Bitmap {
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        val horizon = h * 0.62f
-        fun grad(y0: Float, y1: Float, a: Int, b: Int) {
-            p.shader = LinearGradient(0f, y0, 0f, y1, a, b, Shader.TileMode.CLAMP)
-            c.drawRect(0f, y0, w.toFloat(), y1, p); p.shader = null
-        }
-        when (kind) {
-            Backdrop.STUDIO, Backdrop.NONE -> {
-                grad(0f, horizon, 0xFFFFFFFF.toInt(), 0xFFE7EAEE.toInt())
-                grad(horizon, h.toFloat(), 0xFFD9DDE2.toInt(), 0xFFBFC5CC.toInt())
-                p.shader = RadialGradient(w / 2f, horizon, w * 0.6f, 0x55FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
-                c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p); p.shader = null
-            }
-            Backdrop.SKY -> {
-                grad(0f, horizon, 0xFF3D8BE0.toInt(), 0xFFCDEBFF.toInt())
-                grad(horizon, h.toFloat(), 0xFF7B8187.toInt(), 0xFF4C5156.toInt())
-                p.color = 0x66FFFFFF; c.drawRect(0f, horizon, w.toFloat(), horizon + h * 0.006f, p)
-                // 雲
-                p.color = 0xCCFFFFFF.toInt()
-                val r = java.util.Random(7)
-                repeat(5) {
-                    val cx = r.nextFloat() * w; val cy = r.nextFloat() * horizon * 0.5f + h * 0.05f; val s = w * (0.05f + r.nextFloat() * 0.05f)
-                    c.drawCircle(cx, cy, s, p); c.drawCircle(cx + s, cy + s * 0.2f, s * 0.8f, p); c.drawCircle(cx - s, cy + s * 0.25f, s * 0.7f, p)
-                }
-            }
-            Backdrop.SUNSET -> {
-                p.shader = LinearGradient(0f, 0f, 0f, horizon, intArrayOf(0xFF2B1B4F.toInt(), 0xFFB8457A.toInt(), 0xFFF28C5A.toInt(), 0xFFFFD08A.toInt()), null, Shader.TileMode.CLAMP)
-                c.drawRect(0f, 0f, w.toFloat(), horizon, p); p.shader = null
-                p.shader = RadialGradient(w * 0.5f, horizon, w * 0.25f, 0xAAFFE7B0.toInt(), 0x00FFE7B0, Shader.TileMode.CLAMP)
-                c.drawRect(0f, 0f, w.toFloat(), horizon, p); p.shader = null
-                grad(horizon, h.toFloat(), 0xFF3A2D3F.toInt(), 0xFF1E1A24.toInt())
-            }
-            Backdrop.NIGHT -> {
-                grad(0f, horizon, 0xFF070B1F.toInt(), 0xFF1F2B4D.toInt())
-                p.color = 0xFFFFFFFF.toInt()
-                val r = java.util.Random(3)
-                repeat(160) { c.drawCircle(r.nextFloat() * w, r.nextFloat() * horizon * 0.9f, r.nextFloat() * w * 0.0016f + 0.6f, p) }
-                grad(horizon, h.toFloat(), 0xFF22252C.toInt(), 0xFF0E0F12.toInt())
-                p.shader = RadialGradient(w / 2f, horizon + h * 0.12f, w * 0.45f, 0x40FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
-                c.drawRect(0f, horizon, w.toFloat(), h.toFloat(), p); p.shader = null
-            }
-            Backdrop.PHOTO -> {
-                if (photo != null) {
-                    val sc = max(w.toFloat() / photo.width, h.toFloat() / photo.height)
-                    val sw = (w / sc).toInt(); val sh = (h / sc).toInt()
-                    val sx = (photo.width - sw) / 2; val sy = (photo.height - sh) / 2
-                    c.drawBitmap(photo, Rect(sx, sy, sx + sw, sy + sh), Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
-                } else grad(0f, h.toFloat(), 0xFFEEEEEE.toInt(), 0xFFCCCCCC.toInt())
-            }
-        }
-        return bmp
+    /** 車を切り抜いて、選んだ背景に置く（影・映り込み・色合わせ込み）。計算は SceneRender。 */
+    fun compose(fg: Bitmap, mask: FloatArray, scene: Scene, opts: SceneOpts, photo: Bitmap?): Bitmap {
+        val w = fg.width; val h = fg.height
+        if (mask.size != w * h || scene == Scene.NONE) return fg
+        val px = IntArray(w * h); fg.getPixels(px, 0, w, 0, 0, w, h)
+        val bg = if (scene == Scene.PHOTO && photo != null) {
+            val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val sc = max(w.toFloat() / photo.width, h.toFloat() / photo.height)
+            val sw = (w / sc).toInt(); val sh = (h / sc).toInt()
+            val sx = (photo.width - sw) / 2; val sy = (photo.height - sh) / 2
+            Canvas(b).drawBitmap(photo, Rect(sx, sy, sx + sw, sy + sh), Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
+            IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h) }
+        } else null
+        if (scene == Scene.PHOTO && bg == null) return fg
+        val out = SceneRender.compose(px, mask, w, h, scene, opts, bg)
+        return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888).copy(Bitmap.Config.ARGB_8888, true)
     }
 
-    /** 切り抜いた車（mask: 0〜1）を背景の上に重ねる。足元に影も付ける。 */
-    fun composite(fg: Bitmap, mask: FloatArray, bg: Bitmap): Bitmap {
-        val w = fg.width; val h = fg.height; val n = w * h
-        if (mask.size != n) return fg
-        val out = bg.copy(Bitmap.Config.ARGB_8888, true)
-        // 影：車の範囲の下端に、ぼかした楕円
-        var minX = w; var maxX = -1; var maxY = -1; var minY = h
-        var i = 0
-        for (y in 0 until h) for (x in 0 until w) {
-            if (mask[i++] > 0.5f) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y > maxY) maxY = y; if (y < minY) minY = y }
-        }
-        if (maxX > minX && maxY > minY) {
-            val c = Canvas(out)
-            val bw = (maxX - minX).toFloat(); val bh = (maxY - minY).toFloat()
-            val sp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66000000; maskFilter = BlurMaskFilter(max(4f, bh * 0.06f), BlurMaskFilter.Blur.NORMAL) }
-            c.drawOval(RectF(minX - bw * 0.03f, maxY - bh * 0.05f, maxX + bw * 0.03f, maxY + bh * 0.05f), sp)
-        }
-        val fp = IntArray(n); fg.getPixels(fp, 0, w, 0, 0, w, h)
-        val bp = IntArray(n); out.getPixels(bp, 0, w, 0, 0, w, h)
-        for (k in 0 until n) {
-            // 境界を少しくっきりさせる
-            val a = ((mask[k] - 0.25f) / 0.5f).coerceIn(0f, 1f)
-            if (a <= 0f) continue
-            val f = fp[k]; val b = bp[k]
-            if (a >= 1f) { bp[k] = f; continue }
-            val r = (((f shr 16) and 255) * a + ((b shr 16) and 255) * (1 - a)).toInt()
-            val g = (((f shr 8) and 255) * a + ((b shr 8) and 255) * (1 - a)).toInt()
-            val bl = ((f and 255) * a + (b and 255) * (1 - a)).toInt()
-            bp[k] = (0xFF shl 24) or (r shl 16) or (g shl 8) or bl
-        }
-        out.setPixels(bp, 0, w, 0, 0, w, h)
-        return out
+    /** 背景選びの見本（小さい絵）。 */
+    fun sceneThumb(scene: Scene, w: Int = 240, h: Int = 160): Bitmap {
+        val img = SceneRender.drawScene(scene, w, h, h * 0.48f, h * 0.8f, w / 2f, w * 0.55f)
+        return Bitmap.createBitmap(img.toArgb(), w, h, Bitmap.Config.ARGB_8888)
     }
 
     // ---------- ナンバーのモザイク ----------

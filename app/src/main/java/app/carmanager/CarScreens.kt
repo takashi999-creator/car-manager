@@ -136,6 +136,7 @@ fun HomeScreen(nav: Navigator) {
     Screen(
         "クルマ手帳",
         actions = {
+            IconButton(onClick = { nav.go(Nav.Studio(selId)) }) { Icon(Icons.Default.CameraAlt, "撮影モード") }
             IconButton(onClick = { PcShare.share(ctx) }) { Icon(Icons.Default.Computer, "PCへ共有") }
             IconButton(onClick = { addCar() }) { Icon(Icons.Default.Add, "車を追加") }
             IconButton(onClick = { nav.go(Nav.Settings) }) { Icon(Icons.Default.Settings, "設定") }
@@ -370,6 +371,7 @@ fun LazyListScope.carDashboard(nav: Navigator, data: AppData, carId: String) {
             }
         }
     }
+    item(key = "studio-$carId") { StudioEntry { nav.go(Nav.Studio(carId)) } }
     if (reminders.isNotEmpty()) {
         item(key = "nexttitle-$carId") { SectionTitle("次の予定") }
         items(reminders, key = { it.key }) { r -> ReminderRow(r) { r.category?.let { nav.go(Nav.RecList(carId, it)) } } }
@@ -404,6 +406,30 @@ fun LazyListScope.carDashboard(nav: Navigator, data: AppData, carId: String) {
             Text("費用の合計", fontWeight = FontWeight.Bold)
             Text("整備・修理・保険など ${fmtYen(total)}")
             Text("ガソリン代 ${fmtYen(fuel)}")
+        }
+    }
+}
+
+/** 撮影モードの入口（目立つように大きめのカード）。 */
+@Composable
+fun StudioEntry(onClick: () -> Unit) {
+    Card(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { onClick() },
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+    ) {
+        Row(
+            Modifier.fillMaxWidth()
+                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF0D47A1), Color(0xFF6A1B9A), Color(0xFFE65100))))
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Default.CameraAlt, null, tint = Color.White, modifier = Modifier.size(32.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("撮影モード（愛車フォト）", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("背景を変える・ナンバーぼかし・きれい補正・日付入れ", color = Color(0xDDFFFFFF), style = MaterialTheme.typography.bodySmall)
+            }
+            Text("›", color = Color.White, style = MaterialTheme.typography.headlineMedium)
         }
     }
 }

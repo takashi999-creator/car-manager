@@ -10,6 +10,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -86,7 +93,11 @@ fun StudioScreen(nav: Navigator, carId: String?) {
     var clean by remember { mutableStateOf(0.7f) }
     val plates = remember { mutableStateListOf<RectF>() }
     var selPlate by remember { mutableStateOf<Int?>(null) }
-    var backdrop by remember { mutableStateOf(Backdrop.NONE) }
+    var scene by remember { mutableStateOf(Scene.NONE) }
+    var opts by remember { mutableStateOf(SceneOpts()) }
+    // 車の足元の中心（0〜1）。車を動かしたときにナンバーの枠も一緒に動かすため
+    var anchor by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+    val thumbs = remember { mutableStateMapOf<Scene, Bitmap>() }
     var bgPhoto by remember { mutableStateOf<Bitmap?>(null) }
     var mask by remember { mutableStateOf<FloatArray?>(null) }
     var stampOn by remember { mutableStateOf(false) }
@@ -96,7 +107,7 @@ fun StudioScreen(nav: Navigator, carId: String?) {
 
     fun setSource(b: Bitmap?) {
         if (b == null) { Toast.makeText(ctx, "写真を読み込めませんでした", Toast.LENGTH_SHORT).show(); return }
-        original = b; mask = null; plates.clear(); selPlate = null; backdrop = Backdrop.NONE
+        original = b; mask = null; anchor = null; plates.clear(); selPlate = null; scene = Scene.NONE; opts = SceneOpts()
         // ナンバーを自動で探す
         busy = "ナンバーを探しています…"
         scope.launch {
@@ -126,36 +137,76 @@ fun StudioScreen(nav: Navigator, carId: String?) {
     val pickBg = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
             bgPhoto = withContext(Dispatchers.IO) { PhotoFx.loadUri(ctx, uri) }
-            if (bgPhoto != null) backdrop = Backdrop.PHOTO
+            if (bgPhoto != null) scene = Scene.PHOTO
+        }
+    }
+    var pendingBg by remember { mutableStateOf<File?>(null) }
+    val takeBg = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val f = pendingBg
+        if (ok && f != null && f.length() > 0) scope.launch {
+            bgPhoto = withContext(Dispatchers.IO) { PhotoFx.loadFile(f) }
+            f.delete()
+            if (bgPhoto != null) scene = Scene.PHOTO
+        } else f?.delete()
+        pendingBg = null
+    }
+    fun shootBg() {
+        val f = Media.newFile(ctx, "jpg"); pendingBg = f
+        try { takeBg.launch(Media.uriOf(ctx, f)) } catch (e: Exception) { Toast.makeText(ctx, "カメラを起動できません", Toast.LENGTH_SHORT).show() }
+    }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.Default) {
+            Scene.entries.filter { it != Scene.NONE && it != Scene.PHOTO }.forEach { sc -> thumbs[sc] = PhotoFx.sceneThumb(sc) }
         }
     }
 
     // 背景を変えるときだけ、車の切り抜きをする（初回のみ）
-    LaunchedEffect(backdrop, original) {
+    LaunchedEffect(scene, original) {
         val o = original ?: return@LaunchedEffect
-        if (backdrop != Backdrop.NONE && mask == null) {
+        if (scene != Scene.NONE && mask == null) {
             busy = "車を切り抜いています…"
             try {
-                mask = CarAi.segment(o)
+                val m = CarAi.segment(o)
+                mask = m
+                anchor = withContext(Dispatchers.Default) {
+                    SceneRender.carBox(m, o.width, o.height)?.let { it.cx / o.width to it.maxY.toFloat() / o.height }
+                }
             } catch (e: Exception) {
                 Toast.makeText(ctx, "切り抜きができませんでした。初回は部品のダウンロードが必要です。Wi-Fiにつないで少し待ってから、もう一度選んでください", Toast.LENGTH_LONG).show()
-                backdrop = Backdrop.NONE
+                scene = Scene.NONE
             } finally { busy = null }
         }
     }
 
     // 仕上がりを作る（設定が変わるたびに）
-    LaunchedEffect(original, clean, plateVersion, backdrop, bgPhoto, mask, stampOn, stampDate, stampColor) {
+    LaunchedEffect(original, clean, plateVersion, scene, opts, bgPhoto, mask, stampOn, stampDate, stampColor) {
         val o = original ?: run { result = null; return@LaunchedEffect }
         val rects = plates.map { RectF(it) }
+        if (scene != Scene.NONE && mask != null) busy = "背景を合成しています…"
         result = withContext(Dispatchers.Default) {
             var b = PhotoFx.enhance(o.copy(Bitmap.Config.ARGB_8888, true), clean)
-            val m = mask
-            if (backdrop != Backdrop.NONE && m != null) b = PhotoFx.composite(b, m, PhotoFx.backdrop(backdrop, b.width, b.height, bgPhoto))
+            // ナンバーは車と一緒に動くよう、合成の前にぼかす
             b = PhotoFx.mosaic(b.copy(Bitmap.Config.ARGB_8888, true), rects)
+            val m = mask
+            if (scene != Scene.NONE && m != null) b = PhotoFx.compose(b, m, scene, opts, bgPhoto)
             if (stampOn) b = PhotoFx.stamp(b, stampDate ?: System.currentTimeMillis(), seg, stampColor)
             b
         }
+        if (busy == "背景を合成しています…") busy = null
+    }
+
+    // ナンバー枠の表示位置（車を動かしたときはそれに合わせる）
+    val moved = scene != Scene.NONE && mask != null && anchor != null
+    fun toView(r: RectF): RectF {
+        val a = anchor
+        if (!moved || a == null) return r
+        val s = opts.scale
+        return RectF(a.first + (r.left - a.first) * s + opts.dx, a.second + (r.top - a.second) * s + opts.dy, a.first + (r.right - a.first) * s + opts.dx, a.second + (r.bottom - a.second) * s + opts.dy)
+    }
+    fun toOrig(x: Float, y: Float): Pair<Float, Float> {
+        val a = anchor
+        if (!moved || a == null) return x to y
+        return (a.first + (x - opts.dx - a.first) / opts.scale) to (a.second + (y - opts.dy - a.second) / opts.scale)
     }
 
     Screen("撮影モード" + (car?.let { "（${it.displayName()}）" } ?: ""), onBack = { nav.back() }) { pad ->
@@ -187,7 +238,7 @@ fun StudioScreen(nav: Navigator, carId: String?) {
                 InfoCard {
                     Text("愛車をきれいに撮ろう", fontWeight = FontWeight.Bold)
                     Text("撮影するか写真を選ぶと、次の加工ができます（すべてスマホの中で処理します）。", style = MaterialTheme.typography.bodySmall)
-                    Text("・きれい補正：くすみ・色かぶりを取り、ツヤと色を整えます\n・ナンバー：自動で探してモザイク（手動で調整も可）\n・背景：車を切り抜いてスタジオ・青空・夕焼け・夜・好きな写真に\n・日付：昔のフィルムカメラ風の日付を焼き付け", style = MaterialTheme.typography.bodySmall)
+                    Text("・きれい補正：くすみ・色かぶりを取り、ツヤと色を整えます\n・ナンバー：自動で探してモザイク（手動で調整も可）\n・背景：車を切り抜いて、ショールーム・夜の街・夕焼け・海辺・山道・自分で撮った写真に（影や床の映り込みも付きます）\n・日付：昔のフィルムカメラ風の日付を焼き付け", style = MaterialTheme.typography.bodySmall)
                 }
             } else {
                 // プレビュー（ナンバー編集中は範囲を表示・ドラッグで移動）
@@ -196,7 +247,7 @@ fun StudioScreen(nav: Navigator, carId: String?) {
                         .pointerInput(tool) {
                             if (tool != Tool.PLATE) return@pointerInput
                             detectTapGestures { o ->
-                                val x = o.x / size.width; val y = o.y / size.height
+                                val (x, y) = toOrig(o.x / size.width, o.y / size.height)
                                 selPlate = plates.indexOfFirst { it.contains(x, y) }.takeIf { it >= 0 }
                             }
                         }
@@ -204,7 +255,7 @@ fun StudioScreen(nav: Navigator, carId: String?) {
                             if (tool != Tool.PLATE) return@pointerInput
                             detectDragGestures(
                                 onDragStart = { o ->
-                                    val x = o.x / size.width; val y = o.y / size.height
+                                    val (x, y) = toOrig(o.x / size.width, o.y / size.height)
                                     plates.indexOfFirst { it.contains(x, y) }.takeIf { it >= 0 }?.let { selPlate = it }
                                 },
                                 onDrag = { ch, d ->
@@ -212,7 +263,8 @@ fun StudioScreen(nav: Navigator, carId: String?) {
                                     if (i !in plates.indices) return@detectDragGestures
                                     ch.consume()
                                     val r = RectF(plates[i])
-                                    val dx = d.x / size.width; val dy = d.y / size.height
+                                    val k = if (moved) opts.scale else 1f
+                                    val dx = d.x / size.width / k; val dy = d.y / size.height / k
                                     r.offset(dx.coerceIn(-r.left, 1f - r.right), dy.coerceIn(-r.top, 1f - r.bottom))
                                     plates[i] = r
                                 },
@@ -223,7 +275,8 @@ fun StudioScreen(nav: Navigator, carId: String?) {
                     Image(shown.asImageBitmap(), "プレビュー", contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
                     if (tool == Tool.PLATE) {
                         Canvas(Modifier.fillMaxSize()) {
-                            plates.forEachIndexed { i, r ->
+                            plates.forEachIndexed { i, r0 ->
+                                val r = toView(r0)
                                 drawRect(
                                     color = if (i == selPlate) Color(0xFFFFC107) else Color.White,
                                     topLeft = Offset(r.left * size.width, r.top * size.height),
@@ -302,13 +355,57 @@ fun StudioScreen(nav: Navigator, carId: String?) {
                         }
                     }
                     Tool.BACK -> {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Backdrop.entries.forEach { b ->
-                                FilterChip(selected = backdrop == b, onClick = {
-                                    if (b == Backdrop.PHOTO) pickBg.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                    else backdrop = b
-                                }, label = { Text(b.label) })
+                        Text("背景を選ぶ", style = MaterialTheme.typography.labelLarge)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(Scene.entries, key = { it.name }) { sc ->
+                                val sel = scene == sc
+                                Column(
+                                    Modifier.width(96.dp).clickable {
+                                        if (sc == Scene.PHOTO && bgPhoto == null) pickBg.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                        else scene = sc
+                                    },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Box(
+                                        Modifier.size(96.dp, 64.dp).clip(RoundedCornerShape(8.dp))
+                                            .border(if (sel) 3.dp else 1.dp, if (sel) Brand else Color(0x33000000), RoundedCornerShape(8.dp))
+                                            .background(Color(0xFFEEEEEE)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        val th = if (sc == Scene.PHOTO) bgPhoto else if (sc == Scene.NONE) original else thumbs[sc]
+                                        if (th != null) Image(th.asImageBitmap(), sc.label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                        else if (sc == Scene.PHOTO) Icon(Icons.Default.AddPhotoAlternate, null, tint = Brand)
+                                    }
+                                    Text(sc.label, style = MaterialTheme.typography.labelSmall, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal)
+                                }
                             }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(onClick = { shootBg() }) { Icon(Icons.Default.CameraAlt, null); Text(" 背景を撮る") }
+                            OutlinedButton(onClick = { pickBg.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Icon(Icons.Default.PhotoLibrary, null); Text(" 背景の写真を選ぶ") }
+                        }
+                        InfoCard {
+                            Text("💡 いちばんリアルなのは「自分の写真」", fontWeight = FontWeight.Bold)
+                            Text("海・山・夜景・お気に入りの駐車場などを撮って背景にできます。車を撮ったときと同じくらいの高さ（目線）・明るさで撮ると自然に見えます。用意された背景はイラスト調の合成です。", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (scene != Scene.NONE && mask != null) {
+                            var blur by remember(scene) { mutableStateOf(if (opts.blur < 0f) scene.defBlur else opts.blur) }
+                            var size by remember { mutableStateOf(opts.scale) }
+                            var px by remember { mutableStateOf(opts.dx) }
+                            var py by remember { mutableStateOf(opts.dy) }
+                            var shadow by remember { mutableStateOf(opts.shadow) }
+                            Text("背景のぼかし（奥行き感）", style = MaterialTheme.typography.labelLarge)
+                            Slider(value = blur, onValueChange = { blur = it }, onValueChangeFinished = { opts = opts.copy(blur = blur) }, valueRange = 0f..1f)
+                            Text("車の大きさ ${(size * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
+                            Slider(value = size, onValueChange = { size = it }, onValueChangeFinished = { opts = opts.copy(scale = size) }, valueRange = 0.5f..1.5f)
+                            Text("車の位置（左右）", style = MaterialTheme.typography.labelLarge)
+                            Slider(value = px, onValueChange = { px = it }, onValueChangeFinished = { opts = opts.copy(dx = px) }, valueRange = -0.4f..0.4f)
+                            Text("車の位置（上下）", style = MaterialTheme.typography.labelLarge)
+                            Slider(value = py, onValueChange = { py = it }, onValueChangeFinished = { opts = opts.copy(dy = py) }, valueRange = -0.3f..0.3f)
+                            Text("影の濃さ", style = MaterialTheme.typography.labelLarge)
+                            Slider(value = shadow, onValueChange = { shadow = it }, onValueChangeFinished = { opts = opts.copy(shadow = shadow) }, valueRange = 0f..1.5f)
+                            SwitchRow("車の色味を背景に合わせる", opts.harmonize) { opts = opts.copy(harmonize = it) }
+                            TextButton(onClick = { opts = SceneOpts(); size = 1f; px = 0f; py = 0f; shadow = 1f; blur = scene.defBlur }) { Text("大きさ・位置を元に戻す") }
                         }
                         Text("スマホの中のAIで車を切り抜いて、背景を差し替えます。人や物が一緒に写っていると、それも残ることがあります。初回は部品のダウンロードのため少し時間がかかります。", style = MaterialTheme.typography.bodySmall)
                     }
